@@ -1416,7 +1416,7 @@ function logoutAdmin() {
 }
 
 function setWorkerTab(tab) {
-  STATE.workerTab = tab === 'sports' ? 'sports' : 'beds';
+  STATE.workerTab = ['sports', 'complaints'].includes(tab) ? tab : 'beds';
   renderWorkerPortal();
 }
 
@@ -1431,10 +1431,13 @@ function renderWorkerPortal() {
 
   const bedsTab = document.getElementById('workerBedsTab');
   const sportsTab = document.getElementById('workerSportsTab');
+  const complaintsTab = document.getElementById('workerComplaintsTab');
   bedsTab.classList.toggle('is-active', STATE.workerTab === 'beds');
   sportsTab.classList.toggle('is-active', STATE.workerTab === 'sports');
+  complaintsTab.classList.toggle('is-active', STATE.workerTab === 'complaints');
   bedsTab.setAttribute('aria-selected', String(STATE.workerTab === 'beds'));
   sportsTab.setAttribute('aria-selected', String(STATE.workerTab === 'sports'));
+  complaintsTab.setAttribute('aria-selected', String(STATE.workerTab === 'complaints'));
 
   if (STATE.workerTab === 'beds') {
     const camps = [
@@ -1502,7 +1505,7 @@ function renderWorkerPortal() {
       </div>
       ${totalFree ? buildingGroups : '<div class="p-5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300">Свободных мест в выбранном лагере сейчас нет.</div>'}
     `;
-  } else {
+  } else if (STATE.workerTab === 'sports') {
     const slots = SPORTS_SLOTS.filter(slot => {
       if (STATE.workerCamp === 'pioneer') return slot.camp === 'Пионерский';
       if (STATE.workerCamp === 'camp2700') return slot.camp === 'Лагерь 2700';
@@ -1531,8 +1534,111 @@ function renderWorkerPortal() {
         }).join('')}
       </div>
     `;
+  } else {
+    content.innerHTML = `
+      <section class="max-w-2xl">
+        <h2 class="text-lg font-extrabold text-white">Сообщить о проблеме</h2>
+        <p class="text-xs text-slate-400 mt-1 mb-4">Жалоба появится в журнале уведомлений администратора.</p>
+        <form onsubmit="submitWorkerComplaint(event)" class="p-4 sm:p-5 rounded-xl bg-slate-900 border border-slate-700 space-y-4">
+          <label class="block text-xs font-semibold text-slate-300">Тип проблемы
+            <select name="category" required class="block mt-1.5 w-full min-h-10 px-3 rounded-lg bg-slate-950 border border-slate-600 text-white">
+              <option value="Ремонт">Ремонт / поломка</option>
+              <option value="Санузел">Санузел / сантехника</option>
+              <option value="Электрика">Электрика / освещение</option>
+              <option value="Отопление">Отопление / вентиляция</option>
+              <option value="Уборка">Уборка / санитарное состояние</option>
+              <option value="Другое">Другое</option>
+            </select>
+          </label>
+          <label class="block text-xs font-semibold text-slate-300">Лагерь и место проблемы
+            <input name="location" type="text" maxlength="120" required placeholder="Например: Пионерский, корпус П2, санузел 2 этажа" class="block mt-1.5 w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm placeholder:text-slate-500">
+          </label>
+          <label class="block text-xs font-semibold text-slate-300">Описание
+            <textarea name="description" rows="4" maxlength="1000" required placeholder="Опишите, что произошло и насколько срочно требуется помощь" class="block mt-1.5 w-full resize-y px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm placeholder:text-slate-500"></textarea>
+          </label>
+          <button type="submit" class="min-h-10 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Отправить жалобу</button>
+        </form>
+      </section>
+    `;
   }
 }
+
+const WORKER_COMPLAINTS_KEY = 'jeruy-camp-worker-complaints';
+
+function getWorkerComplaints() {
+  const storedComplaints = localStorage.getItem(WORKER_COMPLAINTS_KEY);
+  if (storedComplaints === null) return [];
+
+  const complaints = JSON.parse(storedComplaints);
+  if (!Array.isArray(complaints) || complaints.some(complaint =>
+    !complaint ||
+    typeof complaint.name !== 'string' ||
+    typeof complaint.category !== 'string' ||
+    typeof complaint.location !== 'string' ||
+    typeof complaint.description !== 'string' ||
+    typeof complaint.createdAt !== 'string'
+  )) {
+    throw new Error('Сохраненные жалобы повреждены. Проверьте данные сайта в браузере.');
+  }
+  return complaints;
+}
+
+function renderComplaintNotifications() {
+  const complaints = getWorkerComplaints();
+  const container = document.getElementById('workerComplaintNotifications');
+  container.innerHTML = complaints.slice().reverse().map(complaint => `
+    <article class="p-2 rounded-lg bg-amber-950/50 border border-amber-500/40">
+      <div class="font-bold text-amber-300">[ЖАЛОБА • ${escapeHTML(complaint.category)}] ${escapeHTML(complaint.location)}</div>
+      <div class="text-slate-200 text-[11px] mt-1">${escapeHTML(complaint.description)}</div>
+      <div class="text-slate-400 text-[10px] mt-1">${escapeHTML(complaint.name)} • ${escapeHTML(new Date(complaint.createdAt).toLocaleString('ru-RU'))}</div>
+    </article>
+  `).join('');
+  document.getElementById('notifBadge').innerText = String(3 + complaints.length);
+}
+
+function submitWorkerComplaint(event) {
+  event.preventDefault();
+  const name = document.getElementById('workerName').value.trim();
+  if (!name) {
+    document.getElementById('workerName').focus();
+    showToast('Сначала укажите ваше имя');
+    return;
+  }
+
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const complaint = {
+    name,
+    category: String(formData.get('category') || '').trim(),
+    location: String(formData.get('location') || '').trim(),
+    description: String(formData.get('description') || '').trim(),
+    createdAt: new Date().toISOString()
+  };
+  if (!complaint.category || !complaint.location || !complaint.description) {
+    showToast('Заполните все поля жалобы');
+    return;
+  }
+
+  try {
+    const complaints = getWorkerComplaints();
+    complaints.push(complaint);
+    localStorage.setItem(WORKER_COMPLAINTS_KEY, JSON.stringify(complaints));
+    renderComplaintNotifications();
+    form.reset();
+    showToast('Жалоба отправлена администратору');
+  } catch (error) {
+    showToast(error.message || 'Не удалось сохранить жалобу');
+  }
+}
+
+window.addEventListener('storage', event => {
+  if (event.key !== WORKER_COMPLAINTS_KEY) return;
+  try {
+    renderComplaintNotifications();
+  } catch (error) {
+    showToast(error.message || 'Не удалось обновить уведомления');
+  }
+});
 
 function bookWorkerBed(roomId, bedNum) {
   const nameInput = document.getElementById('workerName');
@@ -1779,6 +1885,11 @@ window.onload = function () {
   initRoomsDatabase();
   initWorldEntities();
   recalculateBuildingStats();
+  try {
+    renderComplaintNotifications();
+  } catch (error) {
+    showToast(error.message || 'Не удалось загрузить уведомления');
+  }
   renderWorkerPortal();
   focusCamp('pioneer');
   requestAnimationFrame(renderLoop);
