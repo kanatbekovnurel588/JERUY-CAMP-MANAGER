@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1120">
+<meta name="description" content="JERUY CAMP MANAGER — система управления лагерями Альянс Алтын">
+<title>JERUY CAMP MANAGER — 2D Top-Down Simulation | Альянс Алтын</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ОСНОВНОЙ ИГРОВОЙ ХОЛСТ (2D-СИМУЛЯЦИЯ ВИД СВЕРХУ 90 ГРАДУСОВ) -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- ВСПЛЫВАЮЩАЯ ПОДСКАЗКА ПРИ НАВЕДЕНИИ НА ОБЪЕКТ КАРТЫ -->
+<div id="hoverTooltip" class="fixed pointer-events-none z-30 hidden hud-glass rounded-lg px-3 py-2 shadow-xl border border-amber-500/40 text-xs">
+  <div class="flex items-center justify-between gap-4 mb-1">
+    <span id="ttName" class="font-bold text-amber-400 text-sm">Корпус П2</span>
+    <span id="ttStatus" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">Работает</span>
+  </div>
+  <div id="ttDesc" class="text-slate-300 text-[11px] mb-1.5">Фабрика, энергетика, ремонт</div>
+  <div id="ttCapRow" class="space-y-1">
+    <div class="flex justify-between text-[11px] mono">
+      <span class="text-slate-400">Занято мест:</span>
+      <span id="ttCapText" class="text-white font-semibold">118 / 140</span>
+    </div>
+    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+      <div id="ttCapBar" class="h-full bg-amber-500 transition-all" style="width: 84%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ВЕРХНЯЯ ПАНЕЛЬ ИНТЕРФЕЙСА (HUD) -->
+<header class="fixed top-0 left-0 right-0 h-14 hud-glass border-b border-slate-700/70 z-20 px-4 flex items-center justify-between gap-3">
+  <!-- Логотип, название проекта, дата и текущее время -->
+  <div class="flex items-center gap-3">
+    <div class="w-9 h-9 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold text-base">
+      <img src="images.jpg" alt="">
+    </div>
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="font-extrabold tracking-wider text-sm text-white">JERUY CAMP MANAGER</span>
+        <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">Альянс Алтын</span>
+      </div>
+      <div class="text-[11px] text-slate-400 flex items-center gap-2">
+        <span>Дата: <strong class="text-slate-200 mono">10.12.2026</strong></span>
+        <span>|</span>
+        <span id="hudClock" class="mono text-amber-400">14:30</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Переключатель лагерей и основные показатели загрузки -->
+  <div class="hidden lg:flex items-center gap-3">
+    <div class="flex bg-slate-900/90 p-1 rounded-lg border border-slate-700">
+      <button id="btnCampPioneer" onclick="focusCamp('pioneer')" class="px-3 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition">
+        Пионерский (1800 м)
+      </button>
+      <button id="btnCamp2700" onclick="focusCamp('camp2700')" class="px-3 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition">
+        Лагерь 2700 (2700 м)
+      </button>
+    </div>
+
+    <div class="h-7 w-px bg-slate-700"></div>
+
+    <!-- Счетчик персонала на вахте -->
+    <div class="px-3 py-1 rounded-lg bg-slate-900/70 border border-slate-700/70 flex items-center gap-2.5">
+      <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono font-bold">ПЕРС</span>
+      <div>
+        <div class="text-[10px] text-slate-400 uppercase font-semibold">На вахте</div>
+        <div id="hudTotalWorkers" class="text-xs font-bold mono text-white">512 / 600 чел.</div>
+      </div>
+    </div>
+
+    <!-- Индикатор заполненности коечного фонда -->
+    <div class="px-3 py-1 rounded-lg bg-slate-900/70 border border-slate-700/70 w-44">
+      <div class="flex justify-between text-[10px] mb-1">
+        <span class="text-slate-400 uppercase font-semibold">Загрузка коек</span>
+        <span id="hudOccupancyPct" class="mono font-bold text-amber-400">85%</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div id="hudOccupancyBar" class="h-full bg-amber-500" style="width: 85%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Переключатели среды (день/ночь, погода) и журнал событий -->
+  <div class="flex items-center gap-2">
+    <button id="btnToggleDayNight" onclick="toggleDayNight()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Переключить время суток">
+      <span id="iconDayNight" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">ДЕНЬ</span>
+    </button>
+
+    <button id="btnToggleWeather" onclick="toggleWeather()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Переключить погодные условия">
+      <span id="iconWeather" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">ЯСНО</span>
+    </button>
+
+    <button onclick="toggleNotifications()" class="relative px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition">
+      <span>Уведомления</span>
+      <span id="notifBadge" class="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold mono">3</span>
+    </button>
+  </div>
+</header>
+
+<!-- ПАНЕЛЬ ФИЛЬТРОВ ОБЪЕКТОВ КАРТЫ -->
+<div class="fixed top-16 left-1/2 -translate-x-1/2 z-20 max-w-[95vw] overflow-x-auto">
+  <div class="hud-glass rounded-xl p-1.5 flex items-center gap-1 shadow-lg border border-slate-700/80 whitespace-nowrap">
+    <button onclick="setMapFilter('all')" data-filter="all" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">Все объекты</button>
+    <button onclick="setMapFilter('residential')" data-filter="residential" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">Жилые корпуса</button>
+    <button onclick="setMapFilter('sports')" data-filter="sports" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">Спортивные объекты</button>
+    <button onclick="setMapFilter('admin')" data-filter="admin" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">Административные здания</button>
+    <button onclick="setMapFilter('available')" data-filter="available" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-slate-800 transition">Свободные места</button>
+    <button onclick="setMapFilter('warning')" data-filter="warning" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-300 hover:bg-slate-800 transition">Проблемные объекты</button>
+    <button onclick="setMapFilter('maintenance')" data-filter="maintenance" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-red-300 hover:bg-slate-800 transition">Ремонт</button>
+  </div>
+</div>
+
+<!-- ЛЕВАЯ ПАНЕЛЬ ИНСТРУМЕНТОВ УПРАВЛЕНИЯ -->
+<aside class="fixed left-3 top-28 z-20 flex flex-col gap-2">
+  <div class="hud-glass rounded-xl p-1.5 flex flex-col gap-1.5 shadow-xl border border-slate-700/80 w-40">
+    <button onclick="openSidePanel('buildings')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Здания</span>
+    </button>
+    <button onclick="openSidePanel('accommodation')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Расселения</span>
+    </button>
+    <button onclick="openSidePanel('employees')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Сотрудники</span>
+    </button>
+    <button onclick="openSidePanel('sports')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Спорт</span>
+    </button>
+    <button onclick="openSidePanel('guests')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Гости</span>
+    </button>
+    <button onclick="openSidePanel('stats')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
+      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Статистика</span>
+    </button>
+  </div>
+</aside>
+
+<!-- ИНФОРМАЦИОННАЯ КАРТОЧКА ВЫБРАННОГО ЗДАНИЯ -->
+<div id="buildingCard" class="fixed right-4 top-28 w-80 hud-glass rounded-xl p-4 shadow-2xl border border-amber-500/50 gold-glow z-20 hidden">
+  <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-700/80">
+    <div>
+      <div class="flex items-center gap-2">
+        <span id="bcCampTag" class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-600">Пионерский • 1800 м</span>
+      </div>
+      <h2 id="bcTitle" class="text-lg font-extrabold text-white mt-1">Корпус П2</h2>
+      <p id="bcSubtitle" class="text-xs text-slate-400">Фабрика, энергетика, ремонт</p>
+    </div>
+    <button onclick="deselectBuilding()" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-slate-800 text-xs font-bold">Закрыть</button>
+  </div>
+
+  <div class="py-3 space-y-2 text-xs">
+    <div class="flex justify-between py-1 border-b border-slate-800">
+      <span class="text-slate-400">Комнат:</span>
+      <span id="bcRooms" class="font-bold mono text-white">35</span>
+    </div>
+    <div class="flex justify-between py-1 border-b border-slate-800">
+      <span class="text-slate-400">Всего мест:</span>
+      <span id="bcTotalBeds" class="font-bold mono text-white">140</span>
+    </div>
+    <div class="flex justify-between py-1 border-b border-slate-800">
+      <span class="text-slate-400">Занято:</span>
+      <span id="bcOccupiedBeds" class="font-bold mono text-blue-400">124</span>
+    </div>
+    <div class="flex justify-between py-1 border-b border-slate-800">
+      <span class="text-slate-400">Свободно:</span>
+      <span id="bcFreeBeds" class="font-bold mono text-emerald-400">16</span>
+    </div>
+    <div class="flex justify-between py-1 items-center">
+      <span class="text-slate-400">Статус:</span>
+      <span id="bcStatus" class="px-2 py-0.5 rounded font-bold text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Работает</span>
+    </div>
+  </div>
+
+  <div id="bcActions" class="pt-2 flex flex-col gap-2">
+    <button id="btnOpenBuilding" onclick="openSelectedBuildingInterior()" class="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs tracking-wide transition flex items-center justify-center gap-2">
+      <span>Открыть корпус</span>
+    </button>
+  </div>
+</div>
+
+<!-- ПАНЕЛЬ УВЕДОМЛЕНИЙ И СИСТЕМНЫХ СОБЫТИЙ -->
+<div id="notifPanel" class="fixed right-4 top-16 w-80 hud-glass rounded-xl p-3.5 shadow-2xl border border-slate-700 z-30 hidden">
+  <div class="flex justify-between items-center pb-2 mb-2 border-b border-slate-700">
+    <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Журнал событий лагеря</span>
+    <button onclick="toggleNotifications()" class="text-slate-400 hover:text-white text-xs font-bold">Закрыть</button>
+  </div>
+  <div id="notifList" class="space-y-2 max-h-64 overflow-y-auto text-xs">
+    <div class="p-2 rounded-lg bg-red-950/50 border border-red-500/30">
+      <div class="font-bold text-red-300">[РЕМОНТ] Корпус П2, комн. 204</div>
+      <div class="text-slate-300 text-[11px] mt-0.5">Комната выведена из жилого фонда до окончания сантехнических работ.</div>
+    </div>
+    <div class="p-2 rounded-lg bg-amber-950/50 border border-amber-500/30">
+      <div class="font-bold text-amber-300">[ВНИМАНИЕ] Лист ожидания HR (3 чел.)</div>
+      <div class="text-slate-300 text-[11px] mt-0.5">Требуется проверка коменданта по правилам расселения Приложения 2.</div>
+    </div>
+    <div class="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/30">
+      <div class="font-bold text-emerald-300">[СИСТЕМА] Вахта 10.12.2026 загружена</div>
+      <div class="text-slate-300 text-[11px] mt-0.5">Данные синхронизированы по локальной сети месторождения Джеруй.</div>
+    </div>
+  </div>
+</div>
+
+<!-- НИЖНЯЯ ПАНЕЛЬ СТАТУСА И УПРАВЛЕНИЯ КАМЕРОЙ -->
+<footer class="fixed bottom-3 left-3 right-3 h-14 hud-glass rounded-xl px-4 z-20 flex items-center justify-between border border-slate-700/80 shadow-xl">
+  <!-- Сведения о выбранном объекте -->
+  <div class="flex items-center gap-4 overflow-hidden">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-xs text-slate-400 font-semibold">Объект:</span>
+      <span id="bottomSelectedName" class="text-xs font-extrabold text-amber-400 truncate">Не выбран (кликните по зданию на карте)</span>
+    </div>
+    <div class="hidden md:flex items-center gap-4 text-xs border-l border-slate-700 pl-4">
+      <span id="bottomBuildingInfo" class="text-slate-300">Лагерь «Пионерский» (1800 м) и «Лагерь 2700» (2700 м)</span>
+      <span id="bottomStatusBadge" class="hidden px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold">Статус: Активен</span>
+      <span id="bottomCapacityText" class="hidden mono text-emerald-400 font-bold">Свободно: 0 мест</span>
+    </div>
+  </div>
+
+  <!-- Кнопки масштабирования и позиционирования камеры -->
+  <div class="flex items-center gap-1.5 shrink-0">
+    <span id="zoomLevelLabel" class="mono text-[11px] text-slate-400 mr-2 hidden sm:inline">100%</span>
+    <button onclick="zoomCamera(1.2)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold" title="Приблизить">+</button>
+    <button onclick="zoomCamera(0.8)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold" title="Отдалить">-</button>
+    <button onclick="resetCamera()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold" title="Сброс камеры">Сброс</button>
+    <button onclick="fullMapView()" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="Показать всю карту">Вся карта</button>
+  </div>
+</footer>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО 1: 2D ПЛАН ЭТАЖА И УПРАВЛЕНИЕ КОМНАТАМИ (ВИД СВЕРХУ)  -->
+<!-- ===================================================================== -->
+<div id="floorPlanModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-40 hidden flex items-center justify-center p-3 sm:p-6">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <!-- Шапка плана этажа -->
+    <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 font-extrabold flex items-center justify-center text-sm" id="fpBadgeCode">П2</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="fpModalTitle" class="text-base sm:text-lg font-extrabold text-white">Корпус П2 — План этажа (Вид сверху 90°)</h2>
+            <span id="fpCampLabel" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-amber-400 font-semibold">Пионерский • 1800 м</span>
+          </div>
+          <p id="fpRuleHint" class="text-xs text-slate-400">Правила: дневная и ночная смены не пересекаются в одной комнате • Ремонтные комнаты заблокированы</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Вкладки этажей -->
+        <div id="fpFloorTabs" class="flex bg-slate-900 p-1 rounded-lg border border-slate-700">
+          <button onclick="switchFloor(1)" class="fp-floor-btn px-3 py-1 rounded text-xs font-bold bg-amber-500 text-slate-950">1 этаж</button>
+          <button onclick="switchFloor(2)" class="fp-floor-btn px-3 py-1 rounded text-xs font-bold text-slate-300">2 этаж</button>
+        </div>
+        <button onclick="closeFloorPlanModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-600/80 text-white text-xs font-bold transition">На карту</button>
+      </div>
+    </div>
+
+    <!-- Легенда статусов комнат и смен -->
+    <div class="px-5 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500/30 border border-emerald-400 inline-block"></span> Свободно</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-500/30 border border-blue-400 inline-block"></span> Занято</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500/30 border border-amber-400 inline-block"></span> Частично / Внимание</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-red-500/30 border border-red-400 inline-block"></span> Ремонт (закрыто)</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-700 border border-slate-500 inline-block"></span> Недоступно</span>
+      </div>
+      <div class="flex items-center gap-3 mono text-slate-300">
+        <span>Дневная смена</span>
+        <span>Ночная смена</span>
+      </div>
+    </div>
+
+    <!-- Содержимое плана этажа: схема помещений слева + инспектор комнаты справа -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-3 overflow-hidden">
+      <!-- Архитектурная схема этажа в строгой проекции сверху -->
+      <div class="lg:col-span-2 p-4 sm:p-6 overflow-y-auto bg-[#0b1221] flex flex-col justify-between">
+        <div class="border-2 border-slate-700 rounded-xl p-4 bg-slate-900/70 shadow-inner">
+          <!-- Северное крыло жилых комнат -->
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-2 flex justify-between">
+            <span>Северное крыло • Жилые комнаты</span>
+            <span id="fpWingConstraint" class="text-amber-400"></span>
+          </div>
+          <div id="fpRoomsTop" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+          <!-- Центральный коридор и санитарно-бытовые блоки -->
+          <div class="my-4 py-2.5 px-4 rounded-lg bg-slate-800/90 border border-dashed border-slate-600 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-slate-300 tracking-wider uppercase text-[11px]">Центральный коридор</span>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700/50">Душевые и санузел</span>
+              <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/50">Сушилка спецодежды</span>
+            </div>
+          </div>
+
+          <!-- Южное крыло жилых комнат -->
+          <div class="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-2">Южное крыло • Жилые комнаты</div>
+          <div id="fpRoomsBottom" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        </div>
+      </div>
+
+      <!-- Панель инспектора выбранной комнаты -->
+      <div class="border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900 p-4 sm:p-5 overflow-y-auto flex flex-col justify-between">
+        <div id="roomInspectorContent">
+          <div class="text-center py-12 text-slate-400">
+            <div class="text-xs font-mono uppercase tracking-wider text-amber-400 mb-2">[КОМНАТА]</div>
+            <div class="text-sm font-bold text-slate-200">Выберите комнату на плане</div>
+            <p class="text-xs mt-1">Нажмите на любую комнату слева, чтобы увидеть кровати, проживающих вахтовиков, сменщиков и управлять заселением.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО 2: ПАНЕЛИ ИНСТРУМЕНТОВ (РАССЕЛЕНИЕ, СПОРТ, КАДРЫ)     -->
+<!-- ===================================================================== -->
+<div id="toolModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+    <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+      <h3 id="toolModalTitle" class="text-base font-extrabold text-amber-400">Управление вахтой</h3>
+      <button onclick="closeToolModal()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold">Закрыть</button>
+    </div>
+    <div id="toolModalBody" class="p-5 overflow-y-auto text-xs space-y-4"></div>
+  </div>
+</div>
+
+<!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ О ВЫПОЛНЕННОМ ДЕЙСТВИИ -->
+<div id="toastBox" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden">
+  <div id="toastMsg" class="px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-500 text-white text-xs font-bold shadow-2xl flex items-center gap-2">
+    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">OK</span>
+    <span id="toastText">Операция выполнена</span>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

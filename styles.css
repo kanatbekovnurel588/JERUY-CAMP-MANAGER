@@ -1,0 +1,51 @@
+  /* Базовые стили страницы и запрет случайного выделения текста при перетаскивании */
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+  body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #0b1120;
+    font-family: 'Inter', sans-serif;
+    color: #f8fafc;
+  }
+  .mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+  /* Игровой холст со строгим видом сверху под углом 90 градусов */
+  #gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #gameCanvas:active {
+    cursor: grabbing;
+  }
+  /* Пользовательский скроллбар для внутренних панелей и модальных окон */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0f172a;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #f59e0b;
+  }
+  /* Стеклянные панели интерфейса в фирменном стиле Альянс Алтын */
+  .hud-glass {
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+  .gold-glow {
+    box-shadow: 0 4px 12px rgba(2, 6, 23, 0.35);
+  }
