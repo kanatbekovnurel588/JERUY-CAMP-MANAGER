@@ -49,3 +49,246 @@
   .gold-glow {
     box-shadow: 0 4px 12px rgba(2, 6, 23, 0.35);
   }
+
+  input, select, textarea {
+    user-select: text;
+  }
+
+  .portal-switch {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #020617;
+  }
+
+  .portal-switch-btn, .worker-tab {
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #cbd5e1;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .portal-switch-btn.is-active, .worker-tab.is-active {
+    background: #f59e0b;
+    color: #0f172a;
+  }
+
+  .worker-portal {
+    position: fixed;
+    z-index: 10;
+    inset: 56px 0 0;
+    overflow-y: auto;
+    background: linear-gradient(180deg, rgba(11, 17, 32, .98), rgba(11, 17, 32, .96));
+    overscroll-behavior: contain;
+  }
+
+  .worker-portal-content {
+    width: min(100%, 980px);
+    min-height: 100%;
+    margin: 0 auto;
+    padding: 22px 20px 36px;
+  }
+
+  .worker-welcome {
+    background: #0f172a;
+    border-color: rgba(148, 163, 184, .25);
+  }
+
+  .worker-name-input {
+    user-select: text;
+  }
+
+  .worker-tabs {
+    display: flex;
+    gap: 8px;
+    margin: 18px 0 14px;
+    border-bottom: 1px solid #334155;
+  }
+
+  .worker-tab {
+    border-radius: 8px 8px 0 0;
+  }
+
+  .worker-results {
+    padding-bottom: 24px;
+  }
+
+  .worker-building-group + .worker-building-group {
+    margin-top: 18px;
+  }
+
+  .worker-bed-button {
+    min-height: 42px;
+    touch-action: manipulation;
+  }
+
+  body.worker-mode #mapFilters,
+  body.worker-mode #adminTools,
+  body.worker-mode #buildingCard,
+  body.worker-mode #notifPanel,
+  body.worker-mode footer {
+    display: none;
+  }
+
+  body.worker-mode header > div:nth-of-type(3),
+  body.worker-mode header > div:last-child {
+    display: none;
+  }
+
+  #gameCanvas {
+    touch-action: none;
+  }
+
+  @media (max-width: 700px) {
+    header {
+      height: auto !important;
+      min-height: 56px;
+      padding: 7px 8px !important;
+      flex-wrap: wrap;
+      gap: 7px !important;
+    }
+
+    header > div:first-child {
+      min-width: 0;
+      flex: 1 1 55%;
+      gap: 7px !important;
+    }
+
+    header > div:first-child > div:last-child > div:first-child {
+      font-size: 11px;
+    }
+
+    header > div:first-child > div:last-child > div:first-child > span:last-child {
+      display: none;
+    }
+
+    header > div:first-child > div:last-child > div:last-child {
+      font-size: 10px;
+    }
+
+    .portal-switch {
+      order: 2;
+    }
+
+    .portal-switch-btn {
+      min-height: 34px;
+      padding: 6px 9px;
+      font-size: 11px;
+    }
+
+    header > div:last-child {
+      order: 3;
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .notification-button {
+      width: 36px;
+      justify-content: center;
+    }
+
+    .notification-button > span:first-child {
+      display: none;
+    }
+
+    #btnToggleDayNight {
+      display: none;
+    }
+
+    #mapFilters {
+      top: 105px;
+      width: calc(100vw - 16px);
+    }
+
+    #adminTools {
+      top: auto;
+      right: 8px;
+      bottom: 67px;
+      left: 8px;
+      display: block;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    #adminTools > div {
+      width: max-content;
+      max-width: 100%;
+      flex-direction: row;
+      overflow-x: auto;
+    }
+
+    #adminTools .tool-btn {
+      flex: 0 0 auto;
+      padding: 6px 8px;
+    }
+
+    #adminTools .tool-btn span {
+      font-size: 11px !important;
+    }
+
+    footer {
+      bottom: 5px !important;
+      left: 8px !important;
+      right: 8px !important;
+      height: 52px !important;
+      padding: 6px 8px !important;
+    }
+
+    footer > div:first-child {
+      min-width: 0;
+      flex: 1;
+    }
+
+    footer #bottomSelectedName {
+      max-width: 38vw;
+    }
+
+    footer > div:last-child {
+      gap: 4px !important;
+    }
+
+    footer > div:last-child button {
+      padding: 6px 8px !important;
+      font-size: 10px !important;
+    }
+
+    .worker-portal {
+      top: 105px;
+    }
+
+    .worker-portal-content {
+      padding: 14px 12px 28px;
+    }
+
+    .worker-welcome {
+      padding: 16px !important;
+    }
+
+    .worker-bed-button {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    #floorPlanModal, #toolModal {
+      padding: 8px !important;
+    }
+
+    #floorPlanModal > div, #toolModal > div {
+      max-height: calc(100dvh - 16px);
+      border-radius: 14px;
+    }
+
+    #toolModalBody {
+      padding: 12px !important;
+    }
+  }

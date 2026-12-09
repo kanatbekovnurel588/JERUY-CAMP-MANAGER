@@ -24,7 +24,11 @@ const STATE = {
   worldWidth: 2400,
   worldHeight: 1500,
   selectedRoomId: null,
-  selectedFloor: 1
+  selectedFloor: 1,
+  portalMode: 'worker',
+  adminAuthenticated: false,
+  workerTab: 'beds',
+  workerCamp: 'all'
 };
 
 // Расписание спортивных секций и фитнес-зала с контролем вместимости
@@ -784,14 +788,15 @@ function getBuildingAtWorldPos(wx, wy) {
   return null;
 }
 
-canvas.addEventListener('mousedown', e => {
+canvas.addEventListener('pointerdown', e => {
   STATE.camera.isDragging = true;
   STATE.camera.hasMoved = false;
   STATE.camera.dragStartX = e.clientX - STATE.camera.x;
   STATE.camera.dragStartY = e.clientY - STATE.camera.y;
+  canvas.setPointerCapture(e.pointerId);
 });
 
-window.addEventListener('mousemove', e => {
+window.addEventListener('pointermove', e => {
   if (STATE.camera.isDragging) {
     STATE.camera.hasMoved = true;
     STATE.camera.x = e.clientX - STATE.camera.dragStartX;
@@ -799,6 +804,8 @@ window.addEventListener('mousemove', e => {
     document.getElementById('hoverTooltip').classList.add('hidden');
     return;
   }
+
+  if (e.pointerType === 'touch') return;
 
   const worldPos = screenToWorld(e.clientX, e.clientY);
   const hovered = getBuildingAtWorldPos(worldPos.x, worldPos.y);
@@ -828,7 +835,7 @@ window.addEventListener('mousemove', e => {
   }
 });
 
-window.addEventListener('mouseup', e => {
+window.addEventListener('pointerup', e => {
   if (STATE.camera.isDragging && !STATE.camera.hasMoved) {
     const worldPos = screenToWorld(e.clientX, e.clientY);
     const clicked = getBuildingAtWorldPos(worldPos.x, worldPos.y);
@@ -1254,6 +1261,330 @@ function toggleRoomRenovation(roomId) {
   recalculateBuildingStats();
 }
 
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+function switchPortal(mode) {
+  if (mode === 'admin' && !STATE.adminAuthenticated) {
+    openAdminAuth();
+    return;
+  }
+
+  STATE.portalMode = mode === 'admin' ? 'admin' : 'worker';
+  document.body.classList.toggle('worker-mode', STATE.portalMode === 'worker');
+  document.getElementById('workerPortal').classList.toggle('hidden', STATE.portalMode !== 'worker');
+
+  const adminButton = document.getElementById('btnAdminPortal');
+  const workerButton = document.getElementById('btnWorkerPortal');
+  const logoutButton = document.getElementById('btnAdminLogout');
+  adminButton.classList.toggle('is-active', STATE.portalMode === 'admin');
+  workerButton.classList.toggle('is-active', STATE.portalMode === 'worker');
+  logoutButton.classList.toggle('hidden', STATE.portalMode !== 'admin');
+  adminButton.setAttribute('aria-pressed', String(STATE.portalMode === 'admin'));
+  workerButton.setAttribute('aria-pressed', String(STATE.portalMode === 'worker'));
+
+  if (STATE.portalMode === 'worker') {
+    closeToolModal();
+    closeFloorPlanModal();
+    renderWorkerPortal();
+  }
+}
+
+const ADMIN_CREDENTIAL_KEY = 'jeruy-camp-admin-credential';
+const ADMIN_PASSWORD_ITERATIONS = 120000;
+
+function openAdminAuth() {
+  const modal = document.getElementById('adminAuthModal');
+  const confirmWrap = document.getElementById('adminPasswordConfirmWrap');
+  const confirmInput = document.getElementById('adminPasswordConfirm');
+  const error = document.getElementById('adminAuthError');
+  const setupMode = localStorage.getItem(ADMIN_CREDENTIAL_KEY) === null;
+
+  document.getElementById('adminAuthTitle').innerText = setupMode ? 'Создайте пароль администратора' : 'Вход администратора';
+  document.getElementById('adminAuthDescription').innerText = setupMode
+    ? 'Задайте пароль для этого браузера. Минимум 8 символов.'
+    : 'Введите пароль, чтобы открыть инструменты администратора.';
+  document.getElementById('adminAuthWarning').innerText = 'Демо-вход: парольный экран не защищает данные от обхода. Для реальной защиты нужна серверная авторизация.';
+  document.getElementById('adminAuthSubmit').innerText = setupMode ? 'Создать пароль и войти' : 'Войти';
+  confirmWrap.classList.toggle('hidden', !setupMode);
+  confirmInput.required = setupMode;
+  document.getElementById('adminPassword').autocomplete = setupMode ? 'new-password' : 'current-password';
+  document.getElementById('adminPassword').value = '';
+  confirmInput.value = '';
+  error.innerText = '';
+  error.classList.add('hidden');
+  modal.classList.remove('hidden');
+  document.getElementById('adminPassword').focus();
+}
+
+function closeAdminAuth() {
+  document.getElementById('adminAuthModal').classList.add('hidden');
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) {
+    throw new Error('Сохраненные данные пароля повреждены. Очистите данные сайта и задайте пароль заново.');
+  }
+  return new Uint8Array(hex.match(/.{2}/g).map(byte => parseInt(byte, 16)));
+}
+
+async function deriveAdminPasswordHash(password, salt) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error('В этом браузере недоступно безопасное хеширование пароля.');
+  }
+  const key = await window.crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await window.crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    salt: salt,
+    iterations: ADMIN_PASSWORD_ITERATIONS,
+    hash: 'SHA-256'
+  }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+
+function hashesMatch(first, second) {
+  if (first.length !== second.length) return false;
+  let difference = 0;
+  for (let index = 0; index < first.length; index++) {
+    difference |= first.charCodeAt(index) ^ second.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+async function submitAdminAuth(event) {
+  event.preventDefault();
+  const error = document.getElementById('adminAuthError');
+  const submitButton = document.getElementById('adminAuthSubmit');
+  const password = document.getElementById('adminPassword').value;
+  const confirmPassword = document.getElementById('adminPasswordConfirm').value;
+  submitButton.disabled = true;
+
+  try {
+    const storedCredential = localStorage.getItem(ADMIN_CREDENTIAL_KEY);
+    if (storedCredential === null) {
+      if (password.length < 8) {
+        throw new Error('Пароль должен содержать не менее 8 символов.');
+      }
+      if (password !== confirmPassword) {
+        throw new Error('Пароли не совпадают.');
+      }
+      const salt = window.crypto.getRandomValues(new Uint8Array(16));
+      const hash = await deriveAdminPasswordHash(password, salt);
+      localStorage.setItem(ADMIN_CREDENTIAL_KEY, `${bytesToHex(salt)}.${hash}`);
+    } else {
+      const parts = storedCredential.split('.');
+      if (parts.length !== 2 || parts[0].length !== 32 || parts[1].length !== 64) {
+        throw new Error('Сохраненные данные пароля повреждены. Очистите данные сайта и задайте пароль заново.');
+      }
+      const hash = await deriveAdminPasswordHash(password, hexToBytes(parts[0]));
+      if (!hashesMatch(hash, parts[1])) {
+        throw new Error('Неверный пароль.');
+      }
+    }
+
+    STATE.adminAuthenticated = true;
+    closeAdminAuth();
+    switchPortal('admin');
+  } catch (authError) {
+    error.innerText = authError.message;
+    error.classList.remove('hidden');
+  } finally {
+    submitButton.disabled = false;
+  }
+}
+
+function logoutAdmin() {
+  STATE.adminAuthenticated = false;
+  switchPortal('worker');
+}
+
+function setWorkerTab(tab) {
+  STATE.workerTab = tab === 'sports' ? 'sports' : 'beds';
+  renderWorkerPortal();
+}
+
+function setWorkerCamp(camp) {
+  STATE.workerCamp = camp;
+  renderWorkerPortal();
+}
+
+function renderWorkerPortal() {
+  const content = document.getElementById('workerPortalContent');
+  if (!content) return;
+
+  const bedsTab = document.getElementById('workerBedsTab');
+  const sportsTab = document.getElementById('workerSportsTab');
+  bedsTab.classList.toggle('is-active', STATE.workerTab === 'beds');
+  sportsTab.classList.toggle('is-active', STATE.workerTab === 'sports');
+  bedsTab.setAttribute('aria-selected', String(STATE.workerTab === 'beds'));
+  sportsTab.setAttribute('aria-selected', String(STATE.workerTab === 'sports'));
+
+  if (STATE.workerTab === 'beds') {
+    const camps = [
+      { id: 'all', label: 'Все лагеря' },
+      { id: 'pioneer', label: 'Пионерский • 1800 м' },
+      { id: 'camp2700', label: 'Лагерь 2700 • 2700 м' }
+    ];
+    const buildings = BUILDINGS.filter(building =>
+      building.category === 'residential' &&
+      (STATE.workerCamp === 'all' || building.camp === STATE.workerCamp)
+    );
+    let totalFree = 0;
+    const buildingGroups = buildings.map(building => {
+      const rooms = [1, 2].flatMap(floor => ROOMS_DB[building.id][floor]);
+      const availableRooms = rooms.map(room => ({
+        room,
+        beds: room.isRenovation ? [] : room.beds.filter(bed => !bed.occupant)
+      })).filter(item => item.beds.length > 0);
+      const buildingFree = availableRooms.reduce((sum, item) => sum + item.beds.length, 0);
+      totalFree += buildingFree;
+      if (!buildingFree) return '';
+
+      return `
+        <section class="worker-building-group">
+          <div class="flex items-center justify-between gap-3 mb-2">
+            <h2 class="text-sm sm:text-base font-extrabold text-white">${escapeHTML(building.name)}</h2>
+            <span class="text-xs font-bold text-emerald-400">${buildingFree} свободно</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${availableRooms.map(({ room, beds }) => `
+              <article class="p-3 rounded-xl bg-slate-900 border border-slate-700">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <div class="font-bold text-slate-100">Комната ${room.number}</div>
+                  <span class="text-[11px] text-slate-400">${room.shift === 'day' ? 'Дневная смена' : 'Ночная смена'}${room.isFemaleOnly ? ' • Женский этаж' : ''}</span>
+                </div>
+                <div class="flex flex-col gap-2">
+                  ${beds.map(bed => `
+                    <button type="button" class="worker-bed-button flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-emerald-950/50 border border-emerald-700/70 text-left hover:bg-emerald-900/70 transition" onclick="bookWorkerBed('${room.id}', ${bed.bedNum})">
+                      <span class="text-sm text-emerald-200">Койка №${bed.bedNum} • Свободна</span>
+                      <span class="text-xs font-bold text-amber-300">Записаться</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    content.innerHTML = `
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white">Свободные койки</h2>
+          <p class="text-xs text-slate-400 mt-1">Выберите свободное место в подходящем корпусе.</p>
+        </div>
+        <label class="text-xs text-slate-300">Лагерь
+          <select onchange="setWorkerCamp(this.value)" class="block mt-1 min-h-10 px-3 rounded-lg bg-slate-900 border border-slate-600 text-white">
+            ${camps.map(camp => `<option value="${camp.id}" ${STATE.workerCamp === camp.id ? 'selected' : ''}>${camp.label}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <div class="p-3 mb-4 rounded-xl bg-emerald-950/40 border border-emerald-800/70 text-sm">
+        Свободных коек: <strong class="text-emerald-300">${totalFree}</strong>
+      </div>
+      ${totalFree ? buildingGroups : '<div class="p-5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300">Свободных мест в выбранном лагере сейчас нет.</div>'}
+    `;
+  } else {
+    const slots = SPORTS_SLOTS.filter(slot => {
+      if (STATE.workerCamp === 'pioneer') return slot.camp === 'Пионерский';
+      if (STATE.workerCamp === 'camp2700') return slot.camp === 'Лагерь 2700';
+      return true;
+    });
+    content.innerHTML = `
+      <div class="mb-4">
+        <h2 class="text-lg font-extrabold text-white">Спортивные секции</h2>
+        <p class="text-xs text-slate-400 mt-1">Выберите тренировку и подтвердите участие своим именем.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${slots.map(slot => {
+          const freePlaces = Math.max(0, slot.capacity - slot.booked);
+          const alreadyBooked = slot.attendees.includes((document.getElementById('workerName').value || '').trim());
+          return `
+            <article class="p-4 rounded-xl bg-slate-900 border border-slate-700">
+              <div class="text-[10px] uppercase tracking-wide text-amber-400 font-bold">${escapeHTML(slot.camp)}</div>
+              <h3 class="text-sm font-extrabold text-white mt-1">${escapeHTML(slot.title)}</h3>
+              <div class="text-xs text-slate-300 mt-2">Время: <strong>${escapeHTML(slot.time)}</strong></div>
+              <div class="text-xs mt-1 ${freePlaces ? 'text-emerald-300' : 'text-red-300'}">${freePlaces} из ${slot.capacity} мест свободно</div>
+              <button type="button" class="mt-3 w-full min-h-10 px-3 py-2 rounded-lg font-bold ${freePlaces && !alreadyBooked ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-400 cursor-not-allowed'}" onclick="bookWorkerSportSlot('${slot.id}')" ${freePlaces && !alreadyBooked ? '' : 'disabled'}>
+                ${alreadyBooked ? 'Вы уже записаны' : freePlaces ? 'Записаться на секцию' : 'Мест нет'}
+              </button>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function bookWorkerBed(roomId, bedNum) {
+  const nameInput = document.getElementById('workerName');
+  const name = nameInput.value.trim();
+  if (!name) {
+    nameInput.focus();
+    showToast('Сначала укажите имя для записи');
+    return;
+  }
+
+  const room = Object.values(ROOMS_DB).flatMap(floors => [1, 2].flatMap(floor => floors[floor]))
+    .find(item => item.id === roomId);
+  const bed = room && room.beds.find(item => item.bedNum === bedNum);
+  if (!room || !bed || room.isRenovation || bed.occupant) {
+    renderWorkerPortal();
+    showToast('Это место уже недоступно. Проверьте свободные койки');
+    return;
+  }
+
+  bed.occupant = name;
+  bed.rotator = 'Сменщик (на отдыхе)';
+  recalculateBuildingStats();
+  renderWorkerPortal();
+  showToast(`Вы записаны: ${room.number}, койка №${bedNum}`);
+}
+
+function bookWorkerSportSlot(slotId) {
+  const nameInput = document.getElementById('workerName');
+  const name = nameInput.value.trim();
+  if (!name) {
+    nameInput.focus();
+    showToast('Сначала укажите имя для записи');
+    return;
+  }
+
+  const slot = SPORTS_SLOTS.find(item => item.id === slotId);
+  if (!slot || slot.booked >= slot.capacity) {
+    renderWorkerPortal();
+    showToast('Свободных мест на эту секцию больше нет');
+    return;
+  }
+  if (slot.attendees.includes(name)) {
+    showToast('Вы уже записаны на эту секцию');
+    return;
+  }
+
+  slot.booked++;
+  slot.attendees.push(name);
+  renderWorkerPortal();
+  showToast(`Вы записаны: ${slot.title}`);
+}
+
 // 8. ПАНЕЛИ ЛЕВОГО МЕНЮ (ЗДАНИЯ, РАССЕЛЕНИЕ, СОТРУДНИКИ, СПОРТ, ГОСТИ, СТАТИСТИКА)
 function openSidePanel(panelType) {
   const modal = document.getElementById('toolModal');
@@ -1316,7 +1647,7 @@ function openSidePanel(panelType) {
                   <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-amber-400 font-bold">${s.camp}</span>
                   <span class="font-bold text-white text-sm">${s.title}</span>
                 </div>
-                <div class="text-slate-400 mt-1">Время: <strong class="text-slate-200">${s.time}</strong> • Участники: ${s.attendees.join(', ')}</div>
+                <div class="text-slate-400 mt-1">Время: <strong class="text-slate-200">${s.time}</strong> • Участники: ${s.attendees.map(escapeHTML).join(', ')}</div>
               </div>
               <div class="flex items-center gap-3">
                 <span class="mono font-bold ${isFull ? 'text-red-400' : 'text-emerald-400'}">${s.booked} / ${s.capacity} мест</span>
@@ -1394,11 +1725,11 @@ function resolveWaitlistItem(id) {
   showToast('Сотрудник переведен в резервный фонд корпуса П4');
 }
 
-function bookSportSlot(slotId) {
+function bookSportSlot(slotId, attendeeName) {
   const slot = SPORTS_SLOTS.find(s => s.id === slotId);
   if (slot && slot.booked < slot.capacity) {
     slot.booked++;
-    slot.attendees.push('Новый вахтовик');
+    slot.attendees.push(attendeeName || 'Новый вахтовик');
     openSidePanel('sports');
     showToast(`Запись подтверждена: ${slot.title} (${slot.booked}/${slot.capacity})`);
   }
@@ -1448,6 +1779,7 @@ window.onload = function () {
   initRoomsDatabase();
   initWorldEntities();
   recalculateBuildingStats();
+  renderWorkerPortal();
   focusCamp('pioneer');
   requestAnimationFrame(renderLoop);
 };

@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="worker-mode">
 
 <!-- ОСНОВНОЙ ИГРОВОЙ ХОЛСТ (2D-СИМУЛЯЦИЯ ВИД СВЕРХУ 90 ГРАДУСОВ) -->
 <canvas id="gameCanvas"></canvas>
@@ -53,6 +53,12 @@
         <span id="hudClock" class="mono text-amber-400">14:30</span>
       </div>
     </div>
+  </div>
+
+  <div class="portal-switch" role="group" aria-label="Выбор панели">
+    <button id="btnAdminPortal" type="button" onclick="switchPortal('admin')" aria-pressed="false" class="portal-switch-btn">Админ</button>
+    <button id="btnWorkerPortal" type="button" onclick="switchPortal('worker')" aria-pressed="true" class="portal-switch-btn is-active">Вахтовик</button>
+    <button id="btnAdminLogout" type="button" onclick="logoutAdmin()" class="portal-switch-btn hidden">Выйти</button>
   </div>
 
   <!-- Переключатель лагерей и основные показатели загрузки -->
@@ -99,7 +105,7 @@
       <span id="iconWeather" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">ЯСНО</span>
     </button>
 
-    <button onclick="toggleNotifications()" class="relative px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition">
+    <button onclick="toggleNotifications()" class="notification-button relative px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition">
       <span>Уведомления</span>
       <span id="notifBadge" class="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold mono">3</span>
     </button>
@@ -107,7 +113,7 @@
 </header>
 
 <!-- ПАНЕЛЬ ФИЛЬТРОВ ОБЪЕКТОВ КАРТЫ -->
-<div class="fixed top-16 left-1/2 -translate-x-1/2 z-20 max-w-[95vw] overflow-x-auto">
+<div id="mapFilters" class="fixed top-16 left-1/2 -translate-x-1/2 z-20 max-w-[95vw] overflow-x-auto">
   <div class="hud-glass rounded-xl p-1.5 flex items-center gap-1 shadow-lg border border-slate-700/80 whitespace-nowrap">
     <button onclick="setMapFilter('all')" data-filter="all" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">Все объекты</button>
     <button onclick="setMapFilter('residential')" data-filter="residential" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">Жилые корпуса</button>
@@ -120,7 +126,7 @@
 </div>
 
 <!-- ЛЕВАЯ ПАНЕЛЬ ИНСТРУМЕНТОВ УПРАВЛЕНИЯ -->
-<aside class="fixed left-3 top-28 z-20 flex flex-col gap-2">
+<aside id="adminTools" class="fixed left-3 top-28 z-20 flex flex-col gap-2">
   <div class="hud-glass rounded-xl p-1.5 flex flex-col gap-1.5 shadow-xl border border-slate-700/80 w-40">
     <button onclick="openSidePanel('buildings')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
       <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Здания</span>
@@ -330,6 +336,48 @@
     <div id="toolModalBody" class="p-5 overflow-y-auto text-xs space-y-4"></div>
   </div>
 </div>
+
+<div id="adminAuthModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+  <section class="w-full max-w-md p-5 sm:p-6 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h2 id="adminAuthTitle" class="text-lg font-extrabold text-white">Вход администратора</h2>
+        <p id="adminAuthDescription" class="text-xs text-slate-400 mt-1"></p>
+      </div>
+      <button type="button" onclick="closeAdminAuth()" class="px-2.5 py-1 rounded bg-slate-800 text-xs font-bold text-slate-200">Закрыть</button>
+    </div>
+    <form id="adminAuthForm" onsubmit="submitAdminAuth(event)" class="mt-5 space-y-3">
+      <label class="block text-xs font-semibold text-slate-300" for="adminPassword">Пароль
+        <input id="adminPassword" type="password" minlength="8" maxlength="128" required autocomplete="current-password" class="mt-1.5 w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm">
+      </label>
+      <label id="adminPasswordConfirmWrap" class="hidden block text-xs font-semibold text-slate-300" for="adminPasswordConfirm">Повторите пароль
+        <input id="adminPasswordConfirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" class="mt-1.5 w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm">
+      </label>
+      <p id="adminAuthWarning" class="text-[11px] leading-relaxed text-amber-300"></p>
+      <p id="adminAuthError" class="hidden text-xs text-red-300" role="alert"></p>
+      <button id="adminAuthSubmit" type="submit" class="w-full min-h-11 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">Войти</button>
+    </form>
+  </section>
+</div>
+
+<!-- Личный кабинет вахтовика: доступен отдельно от инструментов администратора -->
+<main id="workerPortal" class="worker-portal" aria-label="Панель вахтовика">
+  <div class="worker-portal-content">
+    <section class="worker-welcome hud-glass rounded-2xl p-4 sm:p-6">
+      <div class="text-[11px] uppercase tracking-widest text-amber-400 font-bold">JERUY CAMP • ЛИЧНЫЙ КАБИНЕТ</div>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Добро пожаловать</h1>
+      <p class="text-sm text-slate-300 mt-2">Проверьте свободные койки и запишитесь на спортивную секцию.</p>
+      <label for="workerName" class="block text-xs font-semibold text-slate-300 mt-4 mb-1.5">Ваше имя для записи</label>
+      <input id="workerName" type="text" maxlength="80" autocomplete="name" onchange="if (STATE.workerTab === 'sports') renderWorkerPortal()" placeholder="Например, Иванов А.С." class="worker-name-input w-full sm:max-w-sm px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm placeholder:text-slate-500">
+    </section>
+
+    <nav class="worker-tabs" role="tablist" aria-label="Разделы вахтовика">
+      <button id="workerBedsTab" type="button" role="tab" aria-selected="true" onclick="setWorkerTab('beds')" class="worker-tab is-active">Свободные койки</button>
+      <button id="workerSportsTab" type="button" role="tab" aria-selected="false" onclick="setWorkerTab('sports')" class="worker-tab">Спортивные секции</button>
+    </nav>
+    <div id="workerPortalContent" class="worker-results" role="tabpanel"></div>
+  </div>
+</main>
 
 <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ О ВЫПОЛНЕННОМ ДЕЙСТВИИ -->
 <div id="toastBox" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden">
