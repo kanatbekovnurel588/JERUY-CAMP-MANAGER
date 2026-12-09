@@ -199,6 +199,7 @@
     <button onclick="toggleNotifications()" class="text-slate-400 hover:text-white text-xs font-bold">Закрыть</button>
   </div>
   <div id="notifList" class="space-y-2 max-h-64 overflow-y-auto text-xs">
+    <div id="workerComplaintNotifications" class="space-y-2"></div>
     <div class="p-2 rounded-lg bg-red-950/50 border border-red-500/30">
       <div class="font-bold text-red-300">[РЕМОНТ] Корпус П2, комн. 204</div>
       <div class="text-slate-300 text-[11px] mt-0.5">Комната выведена из жилого фонда до окончания сантехнических работ.</div>
@@ -374,6 +375,7 @@
     <nav class="worker-tabs" role="tablist" aria-label="Разделы вахтовика">
       <button id="workerBedsTab" type="button" role="tab" aria-selected="true" onclick="setWorkerTab('beds')" class="worker-tab is-active">Свободные койки</button>
       <button id="workerSportsTab" type="button" role="tab" aria-selected="false" onclick="setWorkerTab('sports')" class="worker-tab">Спортивные секции</button>
+      <button id="workerComplaintsTab" type="button" role="tab" aria-selected="false" onclick="setWorkerTab('complaints')" class="worker-tab">Жалобы</button>
     </nav>
     <div id="workerPortalContent" class="worker-results" role="tabpanel"></div>
   </div>
