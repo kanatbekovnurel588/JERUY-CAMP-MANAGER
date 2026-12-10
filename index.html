@@ -8,6 +8,7 @@
 <title>JERUY CAMP MANAGER — 2D Top-Down Simulation | Альянс Алтын</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
@@ -39,8 +40,8 @@
 <header class="fixed top-0 left-0 right-0 h-14 hud-glass border-b border-slate-700/70 z-20 px-4 flex items-center justify-between gap-3">
   <!-- Логотип, название проекта, дата и текущее время -->
   <div class="flex items-center gap-3">
-    <div class="w-9 h-9 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold text-base">
-      <img src="images.jpg" alt="">
+    <div class="w-9 h-9 rounded-lg bg-white overflow-hidden flex items-center justify-center shrink-0">
+      <img src="images.jpg" alt="Альянс Алтын" class="w-full h-full object-contain">
     </div>
     <div>
       <div class="flex items-center gap-2">
@@ -48,7 +49,7 @@
         <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">Альянс Алтын</span>
       </div>
       <div class="text-[11px] text-slate-400 flex items-center gap-2">
-        <span>Дата: <strong class="text-slate-200 mono">10.12.2026</strong></span>
+        <span>Дата: <strong id="hudDate" class="text-slate-200 mono">—</strong></span>
         <span>|</span>
         <span id="hudClock" class="mono text-amber-400">14:30</span>
       </div>
@@ -97,13 +98,6 @@
 
   <!-- Переключатели среды (день/ночь, погода) и журнал событий -->
   <div class="flex items-center gap-2">
-    <button id="btnToggleDayNight" onclick="toggleDayNight()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Переключить время суток">
-      <span id="iconDayNight" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">ДЕНЬ</span>
-    </button>
-
-    <button id="btnToggleWeather" onclick="toggleWeather()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition" title="Переключить погодные условия">
-      <span id="iconWeather" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">ЯСНО</span>
-    </button>
 
     <button onclick="toggleNotifications()" class="notification-button relative px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold flex items-center gap-1.5 transition">
       <span>Уведомления</span>
@@ -128,23 +122,23 @@
 <!-- ЛЕВАЯ ПАНЕЛЬ ИНСТРУМЕНТОВ УПРАВЛЕНИЯ -->
 <aside id="adminTools" class="fixed left-3 top-28 z-20 flex flex-col gap-2">
   <div class="hud-glass rounded-xl p-1.5 flex flex-col gap-1.5 shadow-xl border border-slate-700/80 w-40">
-    <button onclick="openSidePanel('buildings')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Здания</span>
+    <button onclick="openSidePanel('buildings')" data-panel="buildings" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Здания</span>
     </button>
-    <button onclick="openSidePanel('accommodation')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Расселения</span>
+    <button onclick="openSidePanel('accommodation')" data-panel="accommodation" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Расселения</span>
     </button>
-    <button onclick="openSidePanel('employees')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Сотрудники</span>
+    <button onclick="openSidePanel('employees')" data-panel="employees" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Сотрудники</span>
     </button>
-    <button onclick="openSidePanel('sports')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Спорт</span>
+    <button onclick="openSidePanel('sports')" data-panel="sports" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Спорт</span>
     </button>
-    <button onclick="openSidePanel('guests')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Гости</span>
+    <button onclick="openSidePanel('guests')" data-panel="guests" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Гости</span>
     </button>
-    <button onclick="openSidePanel('stats')" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-amber-500/20 hover:text-amber-300 transition text-left">
-      <span class="text-[20px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-400">Статистика</span>
+    <button onclick="openSidePanel('stats')" data-panel="stats" class="tool-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-amber-500/20 transition text-left">
+      <span>Статистика</span>
     </button>
   </div>
 </aside>
@@ -209,7 +203,7 @@
       <div class="text-slate-300 text-[11px] mt-0.5">Требуется проверка коменданта по правилам расселения Приложения 2.</div>
     </div>
     <div class="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/30">
-      <div class="font-bold text-emerald-300">[СИСТЕМА] Вахта 10.12.2026 загружена</div>
+      <div class="font-bold text-emerald-300">[СИСТЕМА] Данные вахты загружены</div>
       <div class="text-slate-300 text-[11px] mt-0.5">Данные синхронизированы по локальной сети месторождения Джеруй.</div>
     </div>
   </div>
@@ -231,13 +225,11 @@
     </div>
   </div>
 
-  <!-- Кнопки масштабирования и позиционирования камеры -->
+  <!-- Переключение между картами лагерей (карта зафиксирована) -->
   <div class="flex items-center gap-1.5 shrink-0">
-    <span id="zoomLevelLabel" class="mono text-[11px] text-slate-400 mr-2 hidden sm:inline">100%</span>
-    <button onclick="zoomCamera(1.2)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold" title="Приблизить">+</button>
-    <button onclick="zoomCamera(0.8)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold" title="Отдалить">-</button>
-    <button onclick="resetCamera()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold" title="Сброс камеры">Сброс</button>
-    <button onclick="fullMapView()" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold" title="Показать всю карту">Вся карта</button>
+    <button onclick="prevCamp()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold" title="Предыдущий лагерь" aria-label="Предыдущий лагерь">‹</button>
+    <span id="campNavLabel" class="mono text-[11px] text-amber-300 font-bold px-2 min-w-[9rem] text-center">Пионерский • 1800 м</span>
+    <button onclick="nextCamp()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold" title="Следующий лагерь">Следующий лагерь ›</button>
   </div>
 </footer>
 
@@ -369,7 +361,22 @@
       <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Добро пожаловать</h1>
       <p class="text-sm text-slate-300 mt-2">Проверьте свободные койки и запишитесь на спортивную секцию.</p>
       <label for="workerName" class="block text-xs font-semibold text-slate-300 mt-4 mb-1.5">Ваше имя для записи</label>
-      <input id="workerName" type="text" maxlength="80" autocomplete="name" onchange="if (STATE.workerTab === 'sports') renderWorkerPortal()" placeholder="Например, Иванов А.С." class="worker-name-input w-full sm:max-w-sm px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm placeholder:text-slate-500">
+      <div class="flex flex-wrap gap-3 items-end">
+        <input id="workerName" type="text" maxlength="80" autocomplete="name" onchange="renderWorkerPortal()" placeholder="Например, Иванов А.С." class="worker-name-input w-full sm:max-w-sm px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm placeholder:text-slate-500">
+        <label class="text-xs font-semibold text-slate-300">Пол
+          <select id="workerGender" onchange="renderWorkerPortal()" class="block mt-1.5 min-h-10 px-3 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm">
+            <option value="M">Мужской</option>
+            <option value="F">Женский</option>
+          </select>
+        </label>
+        <label class="text-xs font-semibold text-slate-300">Моя смена
+          <select id="workerShift" onchange="renderWorkerPortal()" class="block mt-1.5 min-h-10 px-3 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm">
+            <option value="day">Дневная</option>
+            <option value="night">Ночная</option>
+          </select>
+        </label>
+      </div>
+      <div id="workerMyBooking" class="mt-4"></div>
     </section>
 
     <nav class="worker-tabs" role="tablist" aria-label="Разделы вахтовика">

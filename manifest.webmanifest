@@ -1,0 +1,10 @@
+{
+  "name": "JERUY CAMP MANAGER — Альянс Алтын",
+  "short_name": "Jeruy Camp",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "lang": "ru",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

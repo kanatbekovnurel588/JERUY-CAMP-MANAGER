@@ -218,31 +218,54 @@ const WORKERS = [];
 function initWorldEntities() {
   // Деревья вокруг лагеря «Пионерский» (1800 м)
   const treeZones = [
-    { xMin: 80, xMax: 1250, yMin: 430, yMax: 495, count: 28 },
-    { xMin: 80, xMax: 190, yMin: 520, yMax: 1050, count: 22 },
-    { xMin: 200, xMax: 1250, yMin: 1030, yMax: 1180, count: 30 },
-    { xMin: 1280, xMax: 1450, yMin: 600, yMax: 950, count: 16 }
+    { xMin: 80, xMax: 1250, yMin: 430, yMax: 495, count: 12 },
+    { xMin: 80, xMax: 190, yMin: 520, yMax: 1050, count: 9 },
+    { xMin: 200, xMax: 1250, yMin: 1030, yMax: 1180, count: 12 },
+    { xMin: 1180, xMax: 1300, yMin: 560, yMax: 950, count: 5 }
   ];
   treeZones.forEach(z => {
     for (let i = 0; i < z.count; i++) {
-      TREES.push({
-        x: z.xMin + Math.random() * (z.xMax - z.xMin),
-        y: z.yMin + Math.random() * (z.yMax - z.yMin),
-        radius: 10 + Math.random() * 9,
-        shade: Math.random() > 0.5 ? '#14532d' : '#166534'
-      });
+      const x = z.xMin + Math.random() * (z.xMax - z.xMin);
+      const y = z.yMin + Math.random() * (z.yMax - z.yMin);
+      const radius = 10 + Math.random() * 9;
+      const overlapsBuilding = BUILDINGS.some(b =>
+        x + radius > b.x - 12 &&
+        x - radius < b.x + b.w + 12 &&
+        y + radius > b.y - 12 &&
+        y - radius < b.y + b.h + 12
+      );
+      if (!overlapsBuilding) {
+        TREES.push({
+          x,
+          y,
+          radius,
+          shade: Math.random() > 0.5 ? '#3f684c' : '#4a7055'
+        });
+      }
     }
   });
 
   // Горные камни и валуны на плато 2700 м
-  for (let i = 0; i < 45; i++) {
-    ROCKS.push({
-      x: 1350 + Math.random() * 950,
-      y: 80 + Math.random() * 620,
-      rx: 8 + Math.random() * 16,
-      ry: 6 + Math.random() * 12,
-      angle: Math.random() * Math.PI
-    });
+  for (let i = 0; i < 26; i++) {
+    const x = 1350 + Math.random() * 950;
+    const y = 80 + Math.random() * 620;
+    const rx = 8 + Math.random() * 16;
+    const ry = 6 + Math.random() * 12;
+    const overlapsBuilding = BUILDINGS.some(b =>
+      x + rx > b.x - 12 &&
+      x - rx < b.x + b.w + 12 &&
+      y + ry > b.y - 12 &&
+      y - ry < b.y + b.h + 12
+    );
+    if (!overlapsBuilding) {
+      ROCKS.push({
+        x,
+        y,
+        rx,
+        ry,
+        angle: Math.random() * Math.PI
+      });
+    }
   }
 
   // Уличные фонари вдоль дорожек
@@ -286,6 +309,13 @@ const SNOW_PARTICLES = Array.from({ length: 120 }, () => ({
   vx: -10 + Math.random() * 20
 }));
 
+// Границы каждой карты лагеря (карта не двигается, показывается целиком)
+const CAMP_REGIONS = {
+  pioneer: { x: 60, y: 410, w: 1270, h: 820, label: 'Пионерский • 1800 м' },
+  camp2700: { x: 1380, y: 110, w: 900, h: 600, label: 'Лагерь 2700 • 2700 м' }
+};
+const CAMP_ORDER = ['pioneer', 'camp2700'];
+
 // 3. ИНИЦИАЛИЗАЦИЯ ХОЛСТА И ЦИКЛА ОТРИСОВКИ
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -294,6 +324,7 @@ let lastTime = performance.now();
 function resizeCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
+  fitCampView();
 }
 window.addEventListener('resize', resizeCanvas);
 
@@ -416,21 +447,6 @@ function drawRoadsAndPathsLayer() {
   // Пешеходные дорожки в лагере «2700»
   ctx.fillRect(1500, 395, 630, 18);
   ctx.fillRect(1810, 260, 18, 280);
-
-  // Парковочная площадка
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(920, 540, 190, 95);
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1.5;
-  for (let px = 935; px <= 1090; px += 26) {
-    ctx.beginPath();
-    ctx.moveTo(px, 545);
-    ctx.lineTo(px, 580);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 10px Inter, sans-serif';
-  ctx.fillText('АВТОПАРК / СПЕЦТЕХНИКА', 945, 622);
 }
 
 function isBuildingMatchedByFilter(b) {
@@ -628,7 +644,10 @@ function drawVegetationAndPropsLayer() {
 
   // Деревья с видом сверху (многослойная векторная крона)
   TREES.forEach(t => {
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath();
     ctx.arc(t.x + 4, t.y + 5, t.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -638,10 +657,11 @@ function drawVegetationAndPropsLayer() {
     ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#22c55e';
+    ctx.fillStyle = '#6b8c72';
     ctx.beginPath();
     ctx.arc(t.x - 2, t.y - 2, t.radius * 0.55, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   });
 
   // Фонарные столбы
@@ -766,13 +786,28 @@ function renderLoop(now) {
   ctx.translate(STATE.camera.x, STATE.camera.y);
   ctx.scale(STATE.camera.zoom, STATE.camera.zoom);
 
+  const region = CAMP_REGIONS[STATE.activeCampFocus];
+  ctx.beginPath();
+  ctx.roundRect(region.x, region.y, region.w, region.h, 28);
+  ctx.clip();
+
   drawTerrainLayer();
   drawRoadsAndPathsLayer();
   drawBuildingsLayer();
   drawVegetationAndPropsLayer();
   updateAndDrawCharacters(dt);
-  drawLightingAndWeatherLayer(dt);
 
+  ctx.restore();
+
+  // Рамка вокруг карты лагеря
+  ctx.save();
+  ctx.translate(STATE.camera.x, STATE.camera.y);
+  ctx.scale(STATE.camera.zoom, STATE.camera.zoom);
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+  ctx.lineWidth = 2 / STATE.camera.zoom;
+  ctx.beginPath();
+  ctx.roundRect(region.x, region.y, region.w, region.h, 28);
+  ctx.stroke();
   ctx.restore();
   requestAnimationFrame(renderLoop);
 }
@@ -788,113 +823,89 @@ function getBuildingAtWorldPos(wx, wy) {
   return null;
 }
 
-canvas.addEventListener('pointerdown', e => {
-  STATE.camera.isDragging = true;
-  STATE.camera.hasMoved = false;
-  STATE.camera.dragStartX = e.clientX - STATE.camera.x;
-  STATE.camera.dragStartY = e.clientY - STATE.camera.y;
-  canvas.setPointerCapture(e.pointerId);
-});
+function isInActiveCamp(b) {
+  return b && b.camp === STATE.activeCampFocus;
+}
 
-window.addEventListener('pointermove', e => {
-  if (STATE.camera.isDragging) {
-    STATE.camera.hasMoved = true;
-    STATE.camera.x = e.clientX - STATE.camera.dragStartX;
-    STATE.camera.y = e.clientY - STATE.camera.dragStartY;
-    document.getElementById('hoverTooltip').classList.add('hidden');
-    return;
-  }
-
+canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return;
-
   const worldPos = screenToWorld(e.clientX, e.clientY);
-  const hovered = getBuildingAtWorldPos(worldPos.x, worldPos.y);
+  let hovered = getBuildingAtWorldPos(worldPos.x, worldPos.y);
+  if (!isInActiveCamp(hovered)) hovered = null;
   STATE.hoveredBuildingId = hovered ? hovered.id : null;
 
   const tooltip = document.getElementById('hoverTooltip');
-  if (hovered) {
-    canvas.style.cursor = 'pointer';
-    tooltip.classList.remove('hidden');
-    tooltip.style.left = (e.clientX + 14) + 'px';
-    tooltip.style.top = (e.clientY + 14) + 'px';
-    document.getElementById('ttName').innerText = hovered.name;
-    document.getElementById('ttDesc').innerText = hovered.subtitle;
-    document.getElementById('ttStatus').innerText = hovered.status;
-
-    if (hovered.totalBeds > 0) {
-      document.getElementById('ttCapRow').classList.remove('hidden');
-      document.getElementById('ttCapText').innerText = `${hovered.occupiedBeds} / ${hovered.totalBeds}`;
-      const pct = Math.round((hovered.occupiedBeds / hovered.totalBeds) * 100);
-      document.getElementById('ttCapBar').style.width = pct + '%';
-    } else {
-      document.getElementById('ttCapRow').classList.add('hidden');
-    }
-  } else {
-    canvas.style.cursor = 'grab';
+  if (!hovered) {
+    canvas.style.cursor = 'default';
     tooltip.classList.add('hidden');
+    return;
+  }
+  canvas.style.cursor = 'pointer';
+  tooltip.classList.remove('hidden');
+  const tipX = Math.min(e.clientX + 14, window.innerWidth - 240);
+  tooltip.style.left = tipX + 'px';
+  tooltip.style.top = (e.clientY + 14) + 'px';
+  document.getElementById('ttName').innerText = hovered.name;
+  document.getElementById('ttDesc').innerText = hovered.subtitle;
+  document.getElementById('ttStatus').innerText = hovered.status;
+  if (hovered.totalBeds > 0) {
+    document.getElementById('ttCapRow').classList.remove('hidden');
+    document.getElementById('ttCapText').innerText = `${hovered.occupiedBeds} / ${hovered.totalBeds}`;
+    document.getElementById('ttCapBar').style.width = Math.round((hovered.occupiedBeds / hovered.totalBeds) * 100) + '%';
+  } else {
+    document.getElementById('ttCapRow').classList.add('hidden');
   }
 });
 
-window.addEventListener('pointerup', e => {
-  if (STATE.camera.isDragging && !STATE.camera.hasMoved) {
-    const worldPos = screenToWorld(e.clientX, e.clientY);
-    const clicked = getBuildingAtWorldPos(worldPos.x, worldPos.y);
-    if (clicked) {
-      selectBuilding(clicked.id);
-    }
-  }
-  STATE.camera.isDragging = false;
+canvas.addEventListener('pointerleave', () => {
+  STATE.hoveredBuildingId = null;
+  document.getElementById('hoverTooltip').classList.add('hidden');
 });
 
-canvas.addEventListener('wheel', e => {
-  e.preventDefault();
-  const factor = e.deltaY < 0 ? 1.12 : 0.88;
-  zoomCameraAtPoint(factor, e.clientX, e.clientY);
-}, { passive: false });
+canvas.addEventListener('click', e => {
+  const worldPos = screenToWorld(e.clientX, e.clientY);
+  const clicked = getBuildingAtWorldPos(worldPos.x, worldPos.y);
+  if (isInActiveCamp(clicked)) selectBuilding(clicked.id);
+});
 
-function zoomCameraAtPoint(factor, sx, sy) {
-  const newZoom = Math.max(0.42, Math.min(2.2, STATE.camera.zoom * factor));
-  const ratio = newZoom / STATE.camera.zoom;
-  STATE.camera.x = sx - (sx - STATE.camera.x) * ratio;
-  STATE.camera.y = sy - (sy - STATE.camera.y) * ratio;
-  STATE.camera.zoom = newZoom;
-  document.getElementById('zoomLevelLabel').innerText = Math.round(newZoom * 100) + '%';
+// Камера подбирается так, чтобы карта лагеря целиком помещалась на экране
+function fitCampView() {
+  const region = CAMP_REGIONS[STATE.activeCampFocus];
+  if (!region) return;
+  const isMobile = window.innerWidth <= 700;
+  const top = isMobile ? 150 : 112;
+  const bottom = isMobile ? 130 : 80;
+  const left = (!isMobile && STATE.portalMode === 'admin') ? 180 : 12;
+  const right = 12;
+  const availW = Math.max(200, canvas.width - left - right);
+  const availH = Math.max(200, canvas.height - top - bottom);
+  const zoom = Math.min(availW / region.w, availH / region.h);
+  STATE.camera.zoom = zoom;
+  STATE.camera.x = left + (availW - region.w * zoom) / 2 - region.x * zoom;
+  STATE.camera.y = top + (availH - region.h * zoom) / 2 - region.y * zoom;
 }
 
-function zoomCamera(factor) {
-  zoomCameraAtPoint(factor, canvas.width / 2, canvas.height / 2);
+function nextCamp() {
+  const idx = CAMP_ORDER.indexOf(STATE.activeCampFocus);
+  focusCamp(CAMP_ORDER[(idx + 1) % CAMP_ORDER.length]);
 }
 
-function resetCamera() {
-  focusCamp(STATE.activeCampFocus);
-}
-
-function fullMapView() {
-  STATE.camera.zoom = Math.min(canvas.width / 2350, canvas.height / 1280);
-  STATE.camera.x = (canvas.width - 2300 * STATE.camera.zoom) / 2;
-  STATE.camera.y = (canvas.height - 1150 * STATE.camera.zoom) / 2 + 20;
-  document.getElementById('zoomLevelLabel').innerText = Math.round(STATE.camera.zoom * 100) + '%';
+function prevCamp() {
+  const idx = CAMP_ORDER.indexOf(STATE.activeCampFocus);
+  focusCamp(CAMP_ORDER[(idx - 1 + CAMP_ORDER.length) % CAMP_ORDER.length]);
 }
 
 function focusCamp(campKey) {
-  STATE.activeCampFocus = campKey;
-  const btnP = document.getElementById('btnCampPioneer');
-  const btn27 = document.getElementById('btnCamp2700');
-
-  if (campKey === 'pioneer') {
-    btnP.className = 'px-3 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition';
-    btn27.className = 'px-3 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition';
-    STATE.camera.zoom = 0.92;
-    STATE.camera.x = canvas.width / 2 - 680 * STATE.camera.zoom;
-    STATE.camera.y = canvas.height / 2 - 760 * STATE.camera.zoom;
-  } else {
-    btn27.className = 'px-3 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition';
-    btnP.className = 'px-3 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition';
-    STATE.camera.zoom = 0.98;
-    STATE.camera.x = canvas.width / 2 - 1800 * STATE.camera.zoom;
-    STATE.camera.y = canvas.height / 2 - 390 * STATE.camera.zoom;
-  }
-  document.getElementById('zoomLevelLabel').innerText = Math.round(STATE.camera.zoom * 100) + '%';
+  STATE.activeCampFocus = CAMP_REGIONS[campKey] ? campKey : 'pioneer';
+  const active = 'px-3 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition';
+  const idle = 'px-3 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition';
+  document.getElementById('btnCampPioneer').className = STATE.activeCampFocus === 'pioneer' ? active : idle;
+  document.getElementById('btnCamp2700').className = STATE.activeCampFocus === 'camp2700' ? active : idle;
+  document.getElementById('campNavLabel').innerText = CAMP_REGIONS[STATE.activeCampFocus].label;
+  const selected = BUILDINGS.find(b => b.id === STATE.selectedBuildingId);
+  if (selected && selected.camp !== STATE.activeCampFocus) deselectBuilding();
+  document.getElementById('hoverTooltip').classList.add('hidden');
+  fitCampView();
 }
 
 // 6. ПЕРЕСЧЕТ ЗАГРУЗКИ И ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
@@ -919,6 +930,8 @@ function recalculateBuildingStats() {
       b.totalBeds = cap;
       b.occupiedBeds = occ;
       b.hasMaintenance = hasMaint;
+      b.roomsCount = ROOMS_DB[b.id][1].length + ROOMS_DB[b.id][2].length;
+      b.status = cap > 0 && occ >= cap ? 'Заполнено' : 'Работает';
       totalCap += cap;
       totalOcc += occ;
     }
@@ -929,9 +942,10 @@ function recalculateBuildingStats() {
   document.getElementById('hudOccupancyPct').innerText = pct + '%';
   document.getElementById('hudOccupancyBar').style.width = pct + '%';
 
-  if (STATE.selectedBuildingId) {
+  if (STATE.selectedBuildingId && !document.getElementById('buildingCard').classList.contains('hidden')) {
     updateSelectedBuildingHUD(STATE.selectedBuildingId);
   }
+  saveCampData();
 }
 
 function selectBuilding(buildingId) {
@@ -1101,7 +1115,7 @@ function renderFloorRooms() {
         return `
           <div class="h-6 rounded bg-blue-900/60 border border-blue-400/60 px-1 flex items-center gap-1 overflow-hidden">
             <span class="w-1.5 h-3.5 rounded-xs bg-blue-300 shrink-0"></span>
-            <span class="text-[9px] text-white truncate">${bed.occupant.split(' ')[0]}</span>
+            <span class="text-[9px] text-white truncate">${escapeHTML(bed.occupant.split(' ')[0])}</span>
           </div>`;
       }
       return `
@@ -1174,8 +1188,8 @@ function selectRoom(roomId) {
       return `
         <div class="p-2.5 rounded-lg bg-slate-800/90 border border-slate-700 flex items-center justify-between gap-2">
           <div>
-            <div class="text-xs font-bold text-white">Койка №${bed.bedNum}: ${bed.occupant}</div>
-            <div class="text-[10px] text-slate-400">Сменщик (правило №3): <span class="text-amber-300">${bed.rotator}</span></div>
+            <div class="text-xs font-bold text-white">Койка №${bed.bedNum}: ${escapeHTML(bed.occupant)}</div>
+            <div class="text-[10px] text-slate-400">Сменщик (правило №3): <span class="text-amber-300">${escapeHTML(bed.rotator || '—')}</span></div>
           </div>
           <button onclick="evictWorker('${room.id}', ${bed.bedNum})" class="px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/40 text-red-300 text-[10px] font-bold">Выселить</button>
         </div>
@@ -1187,7 +1201,10 @@ function selectRoom(roomId) {
             <div class="text-xs font-bold text-emerald-300">Койка №${bed.bedNum}: Свободно</div>
             <div class="text-[10px] text-slate-400">Готово к заселению (${shiftLabel})</div>
           </div>
-          <button onclick="assignWorkerToBed('${room.id}', ${bed.bedNum})" class="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold">+ Заселить</button>
+          <div class="flex items-center gap-1.5">
+            <input id="assignName_${room.id}_${bed.bedNum}" type="text" maxlength="80" placeholder="ФИО" class="w-24 px-2 py-1 rounded bg-slate-950 border border-slate-600 text-white text-[10px]">
+            <button onclick="assignWorkerToBed('${room.id}', ${bed.bedNum})" class="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold">Заселить</button>
+          </div>
         </div>
       `;
     }
@@ -1221,10 +1238,12 @@ function assignWorkerToBed(roomId, bedNum) {
   const rooms = ROOMS_DB[STATE.selectedBuildingId][STATE.selectedFloor];
   const room = rooms.find(r => r.id === roomId);
   const bed = room.beds.find(b => b.bedNum === bedNum);
+  const input = document.getElementById(`assignName_${roomId}_${bedNum}`);
+  const typedName = input ? input.value.trim() : '';
   const samplePool = room.isFemaleOnly
     ? ['Сатыбалдиева А.К.', 'Орозбаева М.Т.', 'Турдубекова Г.С.']
     : ['Токтогулов А.С.', 'Жоробеков Н.М.', 'Абдрахманов Э.К.'];
-  const pickedName = samplePool[Math.floor(Math.random() * samplePool.length)];
+  const pickedName = typedName || samplePool[Math.floor(Math.random() * samplePool.length)];
   bed.occupant = pickedName;
   bed.rotator = 'Сменщик (на отдыхе)';
   renderFloorRooms();
@@ -1293,8 +1312,11 @@ function switchPortal(mode) {
   if (STATE.portalMode === 'worker') {
     closeToolModal();
     closeFloorPlanModal();
+    deselectBuilding();
+    document.getElementById('notifPanel').classList.add('hidden');
     renderWorkerPortal();
   }
+  fitCampView();
 }
 
 const ADMIN_CREDENTIAL_KEY = 'jeruy-camp-admin-credential';
@@ -1439,7 +1461,11 @@ function renderWorkerPortal() {
   sportsTab.setAttribute('aria-selected', String(STATE.workerTab === 'sports'));
   complaintsTab.setAttribute('aria-selected', String(STATE.workerTab === 'complaints'));
 
+  renderMyBooking();
+
   if (STATE.workerTab === 'beds') {
+    const gender = document.getElementById('workerGender').value;
+    const shift = document.getElementById('workerShift').value;
     const camps = [
       { id: 'all', label: 'Все лагеря' },
       { id: 'pioneer', label: 'Пионерский • 1800 м' },
@@ -1452,10 +1478,10 @@ function renderWorkerPortal() {
     let totalFree = 0;
     const buildingGroups = buildings.map(building => {
       const rooms = [1, 2].flatMap(floor => ROOMS_DB[building.id][floor]);
-      const availableRooms = rooms.map(room => ({
-        room,
-        beds: room.isRenovation ? [] : room.beds.filter(bed => !bed.occupant)
-      })).filter(item => item.beds.length > 0);
+      const availableRooms = rooms
+        .filter(room => !room.isRenovation && room.isFemaleOnly === (gender === 'F') && room.shift === shift)
+        .map(room => ({ room, beds: room.beds.filter(bed => !bed.occupant) }))
+        .filter(item => item.beds.length > 0);
       const buildingFree = availableRooms.reduce((sum, item) => sum + item.beds.length, 0);
       totalFree += buildingFree;
       if (!buildingFree) return '';
@@ -1492,7 +1518,7 @@ function renderWorkerPortal() {
       <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h2 class="text-lg font-extrabold text-white">Свободные койки</h2>
-          <p class="text-xs text-slate-400 mt-1">Выберите свободное место в подходящем корпусе.</p>
+          <p class="text-xs text-slate-400 mt-1">Показаны места для вашей смены${gender === 'F' ? ' на женском этаже корпуса П3' : ''}. Дневная и ночная смены живут в разных комнатах.</p>
         </div>
         <label class="text-xs text-slate-300">Лагерь
           <select onchange="setWorkerCamp(this.value)" class="block mt-1 min-h-10 px-3 rounded-lg bg-slate-900 border border-slate-600 text-white">
@@ -1503,7 +1529,7 @@ function renderWorkerPortal() {
       <div class="p-3 mb-4 rounded-xl bg-emerald-950/40 border border-emerald-800/70 text-sm">
         Свободных коек: <strong class="text-emerald-300">${totalFree}</strong>
       </div>
-      ${totalFree ? buildingGroups : '<div class="p-5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300">Свободных мест в выбранном лагере сейчас нет.</div>'}
+      ${totalFree ? buildingGroups : `<div class="p-5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300">${gender === 'F' && STATE.workerCamp === 'camp2700' ? 'В лагере 2700 нет женского этажа. Женщин селят на 2-й этаж корпуса П3 в лагере «Пионерский».' : 'Свободных мест для вашей смены в выбранном лагере сейчас нет. Обратитесь к коменданту.'}</div>`}
     `;
   } else if (STATE.workerTab === 'sports') {
     const slots = SPORTS_SLOTS.filter(slot => {
@@ -1586,14 +1612,33 @@ function getWorkerComplaints() {
 function renderComplaintNotifications() {
   const complaints = getWorkerComplaints();
   const container = document.getElementById('workerComplaintNotifications');
-  container.innerHTML = complaints.slice().reverse().map(complaint => `
-    <article class="p-2 rounded-lg bg-amber-950/50 border border-amber-500/40">
+  container.innerHTML = complaints.map((complaint, index) => ({ complaint, index })).reverse().map(({ complaint, index }) => `
+    <article class="p-2 rounded-lg bg-amber-950/50 border border-amber-500/40 ${complaint.resolved ? 'complaint-resolved' : ''}">
       <div class="font-bold text-amber-300">[ЖАЛОБА • ${escapeHTML(complaint.category)}] ${escapeHTML(complaint.location)}</div>
       <div class="text-slate-200 text-[11px] mt-1">${escapeHTML(complaint.description)}</div>
-      <div class="text-slate-400 text-[10px] mt-1">${escapeHTML(complaint.name)} • ${escapeHTML(new Date(complaint.createdAt).toLocaleString('ru-RU'))}</div>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        <span class="text-slate-400 text-[10px]">${escapeHTML(complaint.name)} • ${escapeHTML(new Date(complaint.createdAt).toLocaleString('ru-RU'))}</span>
+        ${complaint.resolved
+          ? '<span class="text-emerald-300 text-[10px] font-bold">Решено</span>'
+          : `<button type="button" onclick="resolveComplaint(${index})" class="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold">Отметить решённой</button>`}
+      </div>
     </article>
   `).join('');
-  document.getElementById('notifBadge').innerText = String(3 + complaints.length);
+  const open = complaints.filter(item => !item.resolved).length;
+  document.getElementById('notifBadge').innerText = String(3 + open);
+}
+
+function resolveComplaint(index) {
+  try {
+    const complaints = getWorkerComplaints();
+    if (!complaints[index]) return;
+    complaints[index].resolved = true;
+    localStorage.setItem(WORKER_COMPLAINTS_KEY, JSON.stringify(complaints));
+    renderComplaintNotifications();
+    showToast('Жалоба отмечена как решённая');
+  } catch (error) {
+    showToast(error.message || 'Не удалось обновить жалобу');
+  }
 }
 
 function submitWorkerComplaint(event) {
@@ -1640,6 +1685,68 @@ window.addEventListener('storage', event => {
   }
 });
 
+function allRooms() {
+  return Object.values(ROOMS_DB).flatMap(floors => [1, 2].flatMap(floor => floors[floor]));
+}
+
+function findBookingByName(name) {
+  if (!name) return null;
+  for (const room of allRooms()) {
+    const bed = room.beds.find(item => item.occupant === name);
+    if (bed) return { room, bed, building: BUILDINGS.find(b => b.id === room.buildingId) };
+  }
+  return null;
+}
+
+function renderMyBooking() {
+  const box = document.getElementById('workerMyBooking');
+  if (!box) return;
+  const name = document.getElementById('workerName').value.trim();
+  const booking = findBookingByName(name);
+  const sports = SPORTS_SLOTS.filter(slot => name && slot.attendees.includes(name));
+  if (!booking && !sports.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `
+    <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/40 text-sm space-y-2">
+      <div class="font-bold text-amber-300">Мои записи</div>
+      ${booking ? `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-slate-200">${escapeHTML(booking.building.name)}, комната ${booking.room.number}, койка №${booking.bed.bedNum} • ${booking.room.shift === 'day' ? 'дневная смена' : 'ночная смена'}</span>
+          <button type="button" onclick="cancelMyBed()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/70 text-red-300 text-xs font-bold">Отменить койку</button>
+        </div>` : ''}
+      ${sports.map(slot => `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-slate-200">${escapeHTML(slot.title)} • ${escapeHTML(slot.time)}</span>
+          <button type="button" onclick="cancelMySport('${slot.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/70 text-red-300 text-xs font-bold">Отменить запись</button>
+        </div>`).join('')}
+    </div>
+  `;
+}
+
+function cancelMyBed() {
+  const name = document.getElementById('workerName').value.trim();
+  const booking = findBookingByName(name);
+  if (!booking) return;
+  booking.bed.occupant = null;
+  booking.bed.rotator = null;
+  recalculateBuildingStats();
+  renderWorkerPortal();
+  showToast('Запись на койку отменена');
+}
+
+function cancelMySport(slotId) {
+  const name = document.getElementById('workerName').value.trim();
+  const slot = SPORTS_SLOTS.find(item => item.id === slotId);
+  if (!slot || !slot.attendees.includes(name)) return;
+  slot.attendees = slot.attendees.filter(person => person !== name);
+  slot.booked = Math.max(0, slot.booked - 1);
+  saveCampData();
+  renderWorkerPortal();
+  showToast(`Запись отменена: ${slot.title}`);
+}
+
 function bookWorkerBed(roomId, bedNum) {
   const nameInput = document.getElementById('workerName');
   const name = nameInput.value.trim();
@@ -1658,11 +1765,24 @@ function bookWorkerBed(roomId, bedNum) {
     return;
   }
 
+  if (findBookingByName(name)) {
+    showToast('У вас уже есть койка. Сначала отмените текущую запись');
+    return;
+  }
+  const gender = document.getElementById('workerGender').value;
+  const shift = document.getElementById('workerShift').value;
+  if (room.isFemaleOnly !== (gender === 'F') || room.shift !== shift) {
+    showToast('Это место не подходит по правилам расселения');
+    renderWorkerPortal();
+    return;
+  }
+
   bed.occupant = name;
   bed.rotator = 'Сменщик (на отдыхе)';
   recalculateBuildingStats();
   renderWorkerPortal();
-  showToast(`Вы записаны: ${room.number}, койка №${bedNum}`);
+  const building = BUILDINGS.find(b => b.id === room.buildingId);
+  showToast(`Вы записаны: ${building ? building.name : ''}, комн. ${room.number}, койка №${bedNum}`);
 }
 
 function bookWorkerSportSlot(slotId) {
@@ -1687,12 +1807,269 @@ function bookWorkerSportSlot(slotId) {
 
   slot.booked++;
   slot.attendees.push(name);
+  saveCampData();
   renderWorkerPortal();
   showToast(`Вы записаны: ${slot.title}`);
 }
 
-// 8. ПАНЕЛИ ЛЕВОГО МЕНЮ (ЗДАНИЯ, РАССЕЛЕНИЕ, СОТРУДНИКИ, СПОРТ, ГОСТИ, СТАТИСТИКА)
+// 8. ХРАНЕНИЕ ДАННЫХ В БРАУЗЕРЕ (заселение, спорт, лист ожидания)
+const CAMP_DATA_KEY = 'jeruy-camp-data-v1';
+
+function saveCampData() {
+  try {
+    localStorage.setItem(CAMP_DATA_KEY, JSON.stringify({
+      rooms: ROOMS_DB,
+      sports: SPORTS_SLOTS,
+      waitlist: HR_WAITLIST,
+      savedAt: new Date().toISOString()
+    }));
+  } catch (error) {
+    console.warn('Не удалось сохранить данные лагеря', error);
+  }
+}
+
+function loadCampData() {
+  try {
+    const raw = localStorage.getItem(CAMP_DATA_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    const ids = BUILDINGS.filter(b => b.category === 'residential').map(b => b.id);
+    const valid = data && Array.isArray(data.sports) && Array.isArray(data.waitlist) && data.rooms &&
+      ids.every(id => data.rooms[id] && Array.isArray(data.rooms[id][1]) && Array.isArray(data.rooms[id][2]));
+    if (!valid) return false;
+    ids.forEach(id => { ROOMS_DB[id] = data.rooms[id]; });
+    SPORTS_SLOTS.splice(0, SPORTS_SLOTS.length, ...data.sports);
+    HR_WAITLIST = data.waitlist;
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function resetCampData() {
+  localStorage.removeItem(CAMP_DATA_KEY);
+  window.location.reload();
+}
+
+// 9. АВТОРАСПРЕДЕЛЕНИЕ ПО ПРАВИЛАМ ПРИЛОЖЕНИЯ 2
+// №1 лагерь по месту работы • №2 смены не смешиваются в комнате • №3 у каждой койки есть сменщик
+// №4 женщины только на 2-м этаже П3 • №5 ремонтные комнаты закрыты • №6 П4 — гости и подрядчики
+function normalizeWorker(raw, index) {
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const found = Object.keys(raw).find(k => k.trim().toLowerCase() === key);
+      if (found && String(raw[found]).trim()) return String(raw[found]).trim();
+    }
+    return '';
+  };
+  const campText = pick('лагерь', 'camp').toLowerCase();
+  const shiftText = pick('смена', 'shift').toLowerCase();
+  const genderText = pick('пол', 'gender').toLowerCase();
+  const typeText = pick('тип', 'категория', 'type').toLowerCase();
+  return {
+    id: 'imp_' + Date.now().toString(36) + '_' + index,
+    name: pick('фио', 'имя', 'name'),
+    role: pick('должность', 'role') || 'Сотрудник',
+    dept: pick('отдел', 'подразделение', 'dept'),
+    camp: campText.includes('2700') ? 'Лагерь 2700' : 'Пионерский',
+    shift: shiftText.startsWith('н') || shiftText.startsWith('n') ? 'night' : 'day',
+    gender: genderText.startsWith('ж') || genderText.startsWith('f') ? 'F' : 'M',
+    isGuest: typeText.includes('гост') || typeText.includes('подряд') || typeText.includes('guest'),
+    reason: ''
+  };
+}
+
+function findBedForWorker(worker) {
+  const campKey = worker.camp === 'Лагерь 2700' ? 'camp2700' : 'pioneer';
+  let candidates;
+  if (worker.isGuest) {
+    candidates = BUILDINGS.filter(b => b.id === 'P4');
+  } else if (worker.gender === 'F') {
+    if (campKey === 'camp2700') return null;
+    candidates = BUILDINGS.filter(b => b.id === 'P3');
+  } else {
+    candidates = BUILDINGS.filter(b => b.category === 'residential' && b.camp === campKey && b.id !== 'P4');
+  }
+  for (const b of candidates) {
+    for (const floor of [1, 2]) {
+      for (const room of ROOMS_DB[b.id][floor]) {
+        if (room.isRenovation) continue;
+        if (!worker.isGuest && room.isFemaleOnly !== (worker.gender === 'F')) continue;
+        if (worker.isGuest && worker.gender === 'F') continue;
+        if (room.shift !== worker.shift) continue;
+        const bed = room.beds.find(item => !item.occupant);
+        if (bed) return { building: b, room, bed };
+      }
+    }
+  }
+  return null;
+}
+
+function explainNoBed(worker) {
+  if (worker.gender === 'F' && worker.camp === 'Лагерь 2700') return 'Правила №1 и №4: женщина приписана к 2700, а женский этаж есть только в П3';
+  if (worker.gender === 'F') return 'Правило №4: на женском этаже П3 нет свободных мест для этой смены';
+  if (worker.isGuest) return 'Правило №6: в гостевом корпусе П4 нет мест для этой смены';
+  return `Нет свободных коек для ${worker.shift === 'day' ? 'дневной' : 'ночной'} смены в лагере «${worker.camp}»`;
+}
+
+function allocateWorkers(list) {
+  const placed = [];
+  const failed = [];
+  list.forEach(worker => {
+    if (!worker.name) return;
+    if (findBookingByName(worker.name)) {
+      failed.push({ ...worker, reason: 'Сотрудник уже заселён' });
+      return;
+    }
+    const spot = findBedForWorker(worker);
+    if (spot) {
+      spot.bed.occupant = worker.name;
+      spot.bed.rotator = 'Сменщик (на отдыхе)';
+      placed.push({ worker, spot });
+    } else {
+      failed.push({ ...worker, reason: explainNoBed(worker) });
+    }
+  });
+  return { placed, failed };
+}
+
+const DEMO_INCOMING = [
+  { 'ФИО': 'Турсунов Бакыт А.', 'Должность': 'Электрик', 'Лагерь': 'Пионерский', 'Смена': 'День', 'Пол': 'М' },
+  { 'ФИО': 'Омуров Нурлан К.', 'Должность': 'Оператор фабрики', 'Лагерь': 'Пионерский', 'Смена': 'Ночь', 'Пол': 'М' },
+  { 'ФИО': 'Каримова Айгуль С.', 'Должность': 'Лаборант', 'Лагерь': 'Пионерский', 'Смена': 'День', 'Пол': 'Ж' },
+  { 'ФИО': 'Шаршеев Эрлан Т.', 'Должность': 'Проходчик', 'Лагерь': 'Лагерь 2700', 'Смена': 'День', 'Пол': 'М' },
+  { 'ФИО': 'Абдиев Руслан М.', 'Должность': 'Взрывник', 'Лагерь': 'Лагерь 2700', 'Смена': 'Ночь', 'Пол': 'М' },
+  { 'ФИО': 'Бейшеналиева Динара Ж.', 'Должность': 'Геолог', 'Лагерь': 'Лагерь 2700', 'Смена': 'День', 'Пол': 'Ж' },
+  { 'ФИО': 'Петров Игорь В.', 'Должность': 'Сервисный инженер', 'Лагерь': 'Пионерский', 'Смена': 'День', 'Пол': 'М', 'Тип': 'Подрядчик' }
+];
+
+function runAutoAllocationDemo() {
+  runAllocation(DEMO_INCOMING.map(normalizeWorker), 'Тестовый список');
+}
+
+function runAllocation(incoming, sourceLabel) {
+  const queue = HR_WAITLIST.concat(incoming);
+  const { placed, failed } = allocateWorkers(queue);
+  HR_WAITLIST = failed;
+  STATE.lastAllocation = { source: sourceLabel, placed: placed.length, failed: failed.length, at: new Date() };
+  recalculateBuildingStats();
+  openSidePanel('accommodation');
+  showToast(`${sourceLabel}: расселено ${placed.length}, коменданту передано ${failed.length}`);
+}
+
+function importWorkersFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!window.XLSX) {
+    showToast('Модуль чтения Excel не загрузился. Проверьте интернет и обновите страницу');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const book = XLSX.read(new Uint8Array(reader.result), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { defval: '' });
+      const workers = rows.map(normalizeWorker).filter(w => w.name);
+      if (!workers.length) {
+        showToast('В файле не найдена колонка «ФИО» или она пустая');
+        return;
+      }
+      runAllocation(workers, file.name);
+    } catch (error) {
+      showToast('Не удалось прочитать файл. Нужен .xlsx или .csv по шаблону');
+    }
+    input.value = '';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function downloadTemplate() {
+  const csv = '\uFEFFФИО;Должность;Отдел;Лагерь;Смена;Пол;Тип\n' +
+    'Иванов Иван И.;Слесарь;Фабрика;Пионерский;День;М;Сотрудник\n' +
+    'Асанова Айжан К.;Геолог;Рудник;Лагерь 2700;Ночь;Ж;Сотрудник\n';
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = 'shablon_vahty.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function resolveWaitlistItem(id) {
+  const worker = HR_WAITLIST.find(item => item.id === id);
+  if (!worker) return;
+  // Комендант может разместить в резерве: мужчины и подрядчики — П4, женщины — П3 (2 этаж), любая смена
+  const reserve = worker.gender === 'F'
+    ? ROOMS_DB.P3[2]
+    : ROOMS_DB.P4[1].concat(ROOMS_DB.P4[2]);
+  const room = reserve.find(r => !r.isRenovation && r.shift === worker.shift && r.beds.some(b => !b.occupant)) ||
+               reserve.find(r => !r.isRenovation && r.beds.some(b => !b.occupant));
+  if (!room) {
+    showToast('В резервном фонде нет свободных коек');
+    return;
+  }
+  const bed = room.beds.find(b => !b.occupant);
+  bed.occupant = worker.name;
+  bed.rotator = 'Сменщик (на отдыхе)';
+  HR_WAITLIST = HR_WAITLIST.filter(item => item.id !== id);
+  recalculateBuildingStats();
+  openSidePanel('accommodation');
+  const building = BUILDINGS.find(b => b.id === room.buildingId);
+  showToast(`${worker.name} → ${building.name}, комн. ${room.number}`);
+}
+
+function removeWaitlistItem(id) {
+  HR_WAITLIST = HR_WAITLIST.filter(item => item.id !== id);
+  saveCampData();
+  openSidePanel('accommodation');
+  showToast('Сотрудник убран из листа ожидания');
+}
+
+// 10. ПАНЕЛИ ЛЕВОГО МЕНЮ (ЗДАНИЯ, РАССЕЛЕНИЕ, СОТРУДНИКИ, СПОРТ, ГОСТИ, СТАТИСТИКА)
+function collectResidents(filterFn) {
+  const list = [];
+  BUILDINGS.filter(b => b.category === 'residential').forEach(b => {
+    [1, 2].forEach(floor => ROOMS_DB[b.id][floor].forEach(room => room.beds.forEach(bed => {
+      if (bed.occupant && (!filterFn || filterFn(b, room))) {
+        list.push({ name: bed.occupant, building: b, room, bed });
+      }
+    })));
+  });
+  return list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+
+function renderResidentsList() {
+  const box = document.getElementById('residentsList');
+  if (!box) return;
+  const query = (document.getElementById('residentsSearch').value || '').trim().toLowerCase();
+  const onlyGuests = STATE.residentsPanel === 'guests';
+  const list = collectResidents(b => onlyGuests ? b.id === 'P4' : b.id !== 'P4')
+    .filter(item => !query || item.name.toLowerCase().includes(query) || item.room.number.includes(query) || item.building.code.toLowerCase().includes(query));
+  document.getElementById('residentsCount').innerText = `Найдено: ${list.length}`;
+  box.innerHTML = list.slice(0, 200).map(item => `
+    <div class="p-3 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-between gap-3">
+      <div>
+        <div class="font-bold text-white">${escapeHTML(item.name)}</div>
+        <div class="text-slate-400">${item.room.shift === 'day' ? 'Дневная смена' : 'Ночная смена'} • Сменщик: ${escapeHTML(item.bed.rotator || '—')}</div>
+        <div class="${item.building.camp === 'pioneer' ? 'text-emerald-400' : 'text-blue-400'} mt-1 font-mono">${item.building.camp === 'pioneer' ? 'Пионерский' : 'Лагерь 2700'} • ${item.building.name} • Комн. ${item.room.number} • Койка ${item.bed.bedNum}</div>
+      </div>
+      <button onclick="openResidentRoom('${item.building.id}', ${item.room.floor}, '${item.room.id}')" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shrink-0">Комната</button>
+    </div>
+  `).join('') || '<div class="p-4 rounded-xl bg-slate-800 border border-slate-700 text-slate-300">Никого не найдено. Измените запрос.</div>';
+}
+
+function openResidentRoom(buildingId, floor, roomId) {
+  closeToolModal();
+  const b = BUILDINGS.find(item => item.id === buildingId);
+  focusCamp(b.camp);
+  openFloorPlanModal(buildingId);
+  switchFloor(floor);
+  selectRoom(roomId);
+}
+
 function openSidePanel(panelType) {
+  document.querySelectorAll('#adminTools .tool-btn').forEach(button => {
+    button.classList.toggle('is-active', button.dataset.panel === panelType);
+  });
   const modal = document.getElementById('toolModal');
   const title = document.getElementById('toolModalTitle');
   const body = document.getElementById('toolModalBody');
@@ -1701,64 +2078,78 @@ function openSidePanel(panelType) {
   if (panelType === 'buildings') {
     title.innerText = 'Реестр корпусов и инфраструктуры Джеруй';
     body.innerHTML = BUILDINGS.map(b => `
-      <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between gap-3">
+      <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="font-bold text-white text-sm">${b.name} <span class="text-[11px] text-amber-400">(${b.campLabel})</span></div>
           <div class="text-slate-400">${b.subtitle}</div>
         </div>
         <div class="flex items-center gap-3">
-          ${b.totalBeds > 0 ? `<span class="mono font-bold text-emerald-400">${b.occupiedBeds}/${b.totalBeds} мест</span>` : ''}
+          ${b.totalBeds > 0 && b.category === 'residential' ? `<span class="mono font-bold text-emerald-400">${b.occupiedBeds}/${b.totalBeds} мест</span>` : ''}
           <button onclick="closeToolModal(); focusCamp('${b.camp}'); selectBuilding('${b.id}');" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">На карте</button>
         </div>
       </div>
     `).join('');
   } else if (panelType === 'accommodation') {
-    title.innerText = 'Автоматическое расселение вахты из Excel HR';
+    title.innerText = 'Расселение заезжающей вахты';
+    const last = STATE.lastAllocation;
     body.innerHTML = `
-      <div class="p-4 rounded-xl bg-slate-950 border border-amber-500/40 flex flex-wrap items-center justify-between gap-3">
+      <div class="p-4 rounded-xl bg-slate-950 border border-amber-500/40 space-y-3">
         <div>
-          <div class="font-bold text-white text-sm">Импорт списка заезжающей вахты (.xlsx)</div>
-          <div class="text-slate-400 mt-0.5">Алгоритм проверяет все 6 правил Приложения 2 и не селит наугад при нехватке мест.</div>
+          <div class="font-bold text-white text-sm">Импорт списка вахты (.xlsx или .csv)</div>
+          <div class="text-slate-400 mt-0.5">Колонки: ФИО, Должность, Отдел, Лагерь, Смена, Пол, Тип. Алгоритм проверяет правила расселения и не селит наугад: кого нельзя разместить, получает комендант.</div>
         </div>
-        <button onclick="runAutoAllocationDemo()" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
-          Запустить авторасселение (Тест Excel)
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <label class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer">
+            Загрузить файл
+            <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importWorkersFile(this)">
+          </label>
+          <button onclick="runAutoAllocationDemo()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold">Проверить на тестовом списке</button>
+          <button onclick="downloadTemplate()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold">Скачать шаблон</button>
+        </div>
+        ${last ? `<div class="text-emerald-300">${escapeHTML(last.source)}: расселено ${last.placed}, передано коменданту ${last.failed} (${last.at.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })})</div>` : ''}
       </div>
       <div>
-        <div class="font-bold text-red-400 uppercase tracking-wider mb-2">Не расселено автоматически (требует решения коменданта): ${HR_WAITLIST.length} чел.</div>
+        <div class="font-bold text-red-400 uppercase tracking-wider mb-2">Ждут решения коменданта: ${HR_WAITLIST.length} чел.</div>
         <div class="space-y-2">
           ${HR_WAITLIST.map(w => `
-            <div class="p-3 rounded-xl bg-red-950/30 border border-red-500/40 flex items-center justify-between gap-3">
+            <div class="p-3 rounded-xl bg-red-950/30 border border-red-500/40 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div class="font-bold text-white">${w.name} • <span class="text-amber-300">${w.role}</span></div>
-                <div class="text-red-300 mt-0.5">${w.reason}</div>
+                <div class="font-bold text-white">${escapeHTML(w.name)} • <span class="text-amber-300">${escapeHTML(w.role)}</span></div>
+                <div class="text-slate-400 mt-0.5">${escapeHTML(w.camp)} • ${w.shift === 'day' ? 'Дневная' : 'Ночная'} смена • ${w.gender === 'F' ? 'Жен.' : 'Муж.'}</div>
+                <div class="text-red-300 mt-0.5">${escapeHTML(w.reason)}</div>
               </div>
-              <button onclick="resolveWaitlistItem('${w.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-white font-bold shrink-0">Назначить в резерв П4</button>
+              <div class="flex gap-2 shrink-0">
+                <button onclick="resolveWaitlistItem('${w.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-white font-bold">${w.gender === 'F' ? 'В резерв П3' : 'В резерв П4'}</button>
+                <button onclick="removeWaitlistItem('${w.id}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-800 text-red-300 font-bold">Убрать</button>
+              </div>
             </div>
-          `).join('') || '<div class="text-emerald-400 font-bold">Все сотрудники успешно распределены по корпусам.</div>'}
+          `).join('') || '<div class="text-emerald-400 font-bold">Все сотрудники распределены по корпусам.</div>'}
         </div>
       </div>
     `;
   } else if (panelType === 'sports') {
-    title.innerText = 'Спорткомплекс: Расписание и контроль вместимости';
+    title.innerText = 'Спорткомплекс: расписание и контроль вместимости';
     body.innerHTML = `
-      <p class="text-slate-400">Вахтовики записываются с телефона по локальной сети Wi-Fi. Система строго блокирует запись при заполнении всех мест.</p>
+      <p class="text-slate-400">Вахтовики записываются с телефона в личном кабинете. Запись закрывается, когда все места заняты.</p>
       <div class="space-y-2.5">
         ${SPORTS_SLOTS.map(s => {
           const isFull = s.booked >= s.capacity;
           return `
-            <div class="p-3.5 rounded-xl bg-slate-800/80 border border-slate-700 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-amber-400 font-bold">${s.camp}</span>
-                  <span class="font-bold text-white text-sm">${s.title}</span>
+            <div class="p-3.5 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-amber-400 font-bold">${escapeHTML(s.camp)}</span>
+                    <span class="font-bold text-white text-sm">${escapeHTML(s.title)}</span>
+                  </div>
+                  <div class="text-slate-400 mt-1">Время: <strong class="text-slate-200">${escapeHTML(s.time)}</strong> • Участники: ${s.attendees.map(escapeHTML).join(', ') || '—'}</div>
                 </div>
-                <div class="text-slate-400 mt-1">Время: <strong class="text-slate-200">${s.time}</strong> • Участники: ${s.attendees.map(escapeHTML).join(', ')}</div>
-              </div>
-              <div class="flex items-center gap-3">
                 <span class="mono font-bold ${isFull ? 'text-red-400' : 'text-emerald-400'}">${s.booked} / ${s.capacity} мест</span>
+              </div>
+              <div class="flex gap-2">
+                <input id="sportName_${s.id}" type="text" maxlength="80" placeholder="ФИО участника" ${isFull ? 'disabled' : ''} class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-600 text-white">
                 <button onclick="bookSportSlot('${s.id}')" ${isFull ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg font-bold ${isFull ? 'bg-slate-700 text-slate-400 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'}">
-                  ${isFull ? 'Мест нет' : '+ Записать'}
+                  ${isFull ? 'Мест нет' : 'Записать'}
                 </button>
               </div>
             </div>
@@ -1767,81 +2158,112 @@ function openSidePanel(panelType) {
       </div>
     `;
   } else if (panelType === 'employees' || panelType === 'guests') {
-    title.innerText = panelType === 'guests' ? 'Гости и подрядчики (Корпус П4)' : 'Сотрудники на вахте (Сменный график 15/15)';
+    STATE.residentsPanel = panelType;
+    title.innerText = panelType === 'guests' ? 'Гости и подрядчики (корпус П4)' : 'Сотрудники на вахте (график 15/15)';
     body.innerHTML = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="font-bold text-white">Токтогулов Азамат С.</div>
-          <div class="text-slate-400">Инженер фабрики • Дневная смена [ДЕНЬ]</div>
-          <div class="text-emerald-400 mt-1 font-mono">Пионерский • Корпус П2 • Комн. 201</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="font-bold text-white">Асанова Гульнара К.</div>
-          <div class="text-slate-400">Маркшейдер • Дневная смена [ДЕНЬ]</div>
-          <div class="text-pink-400 mt-1 font-mono">Пионерский • Корпус П3 (2 эт. Жен.)</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="font-bold text-white">Мамбетов Улан Р.</div>
-          <div class="text-slate-400">Машинист экскаватора • Дневная смена [ДЕНЬ]</div>
-          <div class="text-blue-400 mt-1 font-mono">Лагерь 2700 • Корпус Л1</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="font-bold text-white">Ким Вячеслав А. (Подрядчик)</div>
-          <div class="text-slate-400">Наладчик оборудования • Гостевой заезд</div>
-          <div class="text-amber-400 mt-1 font-mono">Пионерский • Корпус П4</div>
-        </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <input id="residentsSearch" type="search" oninput="renderResidentsList()" placeholder="Поиск по ФИО, корпусу или комнате" class="flex-1 min-w-[12rem] px-3 py-2 rounded-lg bg-slate-950 border border-slate-600 text-white text-sm">
+        <span id="residentsCount" class="mono text-slate-400"></span>
       </div>
+      <div id="residentsList" class="space-y-2"></div>
     `;
+    renderResidentsList();
   } else if (panelType === 'stats') {
     title.innerText = 'Операционная аналитика лагерей «Альянс Алтын»';
+    const campStats = key => {
+      const bs = BUILDINGS.filter(b => b.category === 'residential' && b.camp === key);
+      const occ = bs.reduce((s, b) => s + b.occupiedBeds, 0);
+      const cap = bs.reduce((s, b) => s + b.totalBeds, 0);
+      return { occ, cap, pct: cap ? Math.round(occ / cap * 100) : 0 };
+    };
+    const p = campStats('pioneer');
+    const c = campStats('camp2700');
+    const sportBooked = SPORTS_SLOTS.reduce((s, x) => s + x.booked, 0);
+    const sportCap = SPORTS_SLOTS.reduce((s, x) => s + x.capacity, 0);
+    const renovation = allRooms().filter(r => r.isRenovation).length;
+    let complaints = [];
+    try { complaints = getWorkerComplaints(); } catch (error) { complaints = []; }
+    const openComplaints = complaints.filter(x => !x.resolved).length;
+    const byBuilding = BUILDINGS.filter(b => b.category === 'residential').map(b => {
+      const pct = b.totalBeds ? Math.round(b.occupiedBeds / b.totalBeds * 100) : 0;
+      return `
+        <div>
+          <div class="flex justify-between mb-1"><span class="text-slate-300">${b.name}</span><span class="mono text-slate-400">${b.occupiedBeds}/${b.totalBeds} • ${pct}%</span></div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full ${pct >= 95 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width:${pct}%"></div></div>
+        </div>`;
+    }).join('');
     body.innerHTML = `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="text-slate-400">Пионерский (1800м)</div>
-          <div class="text-lg font-extrabold text-amber-400 mono mt-1">289 / 350</div>
+          <div class="text-slate-400">Пионерский (1800 м)</div>
+          <div class="text-lg font-extrabold text-amber-400 mono mt-1">${p.occ} / ${p.cap}</div>
+          <div class="text-slate-500">${p.pct}% коек занято</div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
           <div class="text-slate-400">Лагерь 2700</div>
-          <div class="text-lg font-extrabold text-blue-400 mono mt-1">223 / 250</div>
+          <div class="text-lg font-extrabold text-blue-400 mono mt-1">${c.occ} / ${c.cap}</div>
+          <div class="text-slate-500">${c.pct}% коек занято</div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
           <div class="text-slate-400">Спортзалы (запись)</div>
-          <div class="text-lg font-extrabold text-emerald-400 mono mt-1">86%</div>
+          <div class="text-lg font-extrabold text-emerald-400 mono mt-1">${sportCap ? Math.round(sportBooked / sportCap * 100) : 0}%</div>
+          <div class="text-slate-500">${sportBooked} из ${sportCap} мест</div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="text-slate-400">Комнат на ремонте</div>
-          <div class="text-lg font-extrabold text-red-400 mono mt-1">3 комн.</div>
+          <div class="text-slate-400">Ремонт / жалобы</div>
+          <div class="text-lg font-extrabold text-red-400 mono mt-1">${renovation} / ${openComplaints}</div>
+          <div class="text-slate-500">комнат / открытых жалоб</div>
         </div>
+      </div>
+      <div class="p-4 rounded-xl bg-slate-950 border border-slate-700 space-y-3">
+        <div class="font-bold text-white text-sm">Загрузка по корпусам</div>
+        ${byBuilding}
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-700">
+        <span class="text-slate-400">Лист ожидания: <strong class="text-white">${HR_WAITLIST.length}</strong> чел. Данные хранятся в этом браузере.</span>
+        <button onclick="if (confirm('Вернуть демо-данные? Все заселения и записи будут сброшены.')) resetCampData()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900 text-red-300 font-bold">Сбросить демо-данные</button>
       </div>
     `;
   }
 }
 
 function closeToolModal() {
+  document.querySelectorAll('#adminTools .tool-btn').forEach(button => {
+    button.classList.remove('is-active');
+  });
   document.getElementById('toolModal').classList.add('hidden');
 }
 
-function runAutoAllocationDemo() {
-  showToast('Excel-список обработан: 48 человек расселено по правилам, 3 переданы коменданту');
-}
-
-function resolveWaitlistItem(id) {
-  HR_WAITLIST = HR_WAITLIST.filter(item => item.id !== id);
-  openSidePanel('accommodation');
-  showToast('Сотрудник переведен в резервный фонд корпуса П4');
-}
-
-function bookSportSlot(slotId, attendeeName) {
+function bookSportSlot(slotId) {
   const slot = SPORTS_SLOTS.find(s => s.id === slotId);
-  if (slot && slot.booked < slot.capacity) {
-    slot.booked++;
-    slot.attendees.push(attendeeName || 'Новый вахтовик');
-    openSidePanel('sports');
-    showToast(`Запись подтверждена: ${slot.title} (${slot.booked}/${slot.capacity})`);
+  if (!slot || slot.booked >= slot.capacity) return;
+  const input = document.getElementById(`sportName_${slotId}`);
+  const name = input ? input.value.trim() : '';
+  if (!name) {
+    if (input) input.focus();
+    showToast('Укажите ФИО участника');
+    return;
   }
+  if (slot.attendees.includes(name)) {
+    showToast('Этот участник уже записан');
+    return;
+  }
+  slot.booked++;
+  slot.attendees.push(name);
+  saveCampData();
+  openSidePanel('sports');
+  showToast(`Запись подтверждена: ${slot.title} (${slot.booked}/${slot.capacity})`);
 }
 
-// 9. ФИЛЬТРЫ, ПОГОДА, СУТОЧНЫЙ РЕЖИМ И УВЕДОМЛЕНИЯ
+// Кнопка «Открыть корпус» в карточке выбранного здания
+function openSelectedBuildingInterior() {
+  const b = BUILDINGS.find(item => item.id === STATE.selectedBuildingId);
+  if (!b) return;
+  if (b.category === 'residential') openFloorPlanModal(b.id);
+  else if (b.category === 'sports') openSidePanel('sports');
+}
+
+// 11. ФИЛЬТРЫ, ЧАСЫ И УВЕДОМЛЕНИЯ
 function setMapFilter(filterKey) {
   STATE.activeFilter = filterKey;
   document.querySelectorAll('.filter-btn').forEach(btn => {
@@ -1853,22 +2275,23 @@ function setMapFilter(filterKey) {
   });
 }
 
-function toggleDayNight() {
-  STATE.isNight = !STATE.isNight;
-  document.getElementById('iconDayNight').innerText = STATE.isNight ? 'НОЧЬ' : 'ДЕНЬ';
-  document.getElementById('labelDayNight').innerText = STATE.isNight ? 'Ночь' : 'День';
-  document.getElementById('hudClock').innerText = STATE.isNight ? '22:15' : '14:30';
-}
-
-function toggleWeather() {
-  STATE.isSnow = !STATE.isSnow;
-  document.getElementById('iconWeather').innerText = STATE.isSnow ? 'СНЕГ' : 'ЯСНО';
-  document.getElementById('labelWeather').innerText = STATE.isSnow ? 'Снег' : 'Ясно';
+function updateClock() {
+  const now = new Date();
+  document.getElementById('hudDate').innerText = now.toLocaleDateString('ru-RU');
+  document.getElementById('hudClock').innerText = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
 function toggleNotifications() {
   document.getElementById('notifPanel').classList.toggle('hidden');
 }
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (!document.getElementById('adminAuthModal').classList.contains('hidden')) closeAdminAuth();
+  else if (!document.getElementById('floorPlanModal').classList.contains('hidden')) closeFloorPlanModal();
+  else if (!document.getElementById('toolModal').classList.contains('hidden')) closeToolModal();
+  else if (!document.getElementById('notifPanel').classList.contains('hidden')) toggleNotifications();
+});
 
 let toastTimer = null;
 function showToast(msg) {
@@ -1879,11 +2302,12 @@ function showToast(msg) {
   toastTimer = setTimeout(() => box.classList.add('hidden'), 3400);
 }
 
-// 10. ЗАПУСК СИМУЛЯЦИИ ПОСЛЕ ЗАГРУЗКИ ОКНА
+// 12. ЗАПУСК ПОСЛЕ ЗАГРУЗКИ ОКНА
 window.onload = function () {
-  resizeCanvas();
   initRoomsDatabase();
+  loadCampData();
   initWorldEntities();
+  resizeCanvas();
   recalculateBuildingStats();
   try {
     renderComplaintNotifications();
@@ -1892,5 +2316,7 @@ window.onload = function () {
   }
   renderWorkerPortal();
   focusCamp('pioneer');
+  updateClock();
+  setInterval(updateClock, 15000);
   requestAnimationFrame(renderLoop);
 };
